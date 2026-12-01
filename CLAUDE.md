@@ -1,0 +1,88 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+costats is a Windows tray app (WPF, .NET 10, `net10.0-windows`) that shows live usage quotas, token counts and spend for Codex, Claude Code and, optionally, GitHub Copilot. The Claude provider is a Windows port of [CodexBar](https://github.com/steipete/CodexBar)'s Claude support. Its upstream behavior is documented in CodexBar's `docs/claude.md`.
+
+## Commands
+
+Always pass `costats.sln` explicitly. The repo root also contains an empty `costats.slnx`, so a bare `dotnet build`, `dotnet test` or `dotnet restore` fails with MSB1011.
+
+```powershell
+dotnet build costats.sln -c Debug
+dotnet test costats.sln
+dotnet test costats.sln --filter "FullyQualifiedName~ClaudeCostScannerTests"   # one class
+dotnet test costats.sln --filter "FullyQualifiedName~ClaudeCostScannerTests.AppendedLinesAreParsedIncrementally"   # one test
+dotnet run --project src\costats.App                                           # run the app
+.\scripts\publish.ps1                                                          # single-file x64 + arm64 builds with .sha256
+.\scripts\bump-version.ps1 -Bump patch                                         # version lives only in src/Directory.Build.props (-IncludeCli also bumps tools/insights-cli)
+```
+
+- The app is single-instance (named pipe `costats`). If an installed copy is already running, a newly launched build only signals that copy to show its widget, then exits. Quit the running copy before testing a local build.
+- Package versions are managed centrally in `Directory.Packages.props`. Project files must not specify versions.
+- CI (`.github/workflows/ci.yml`) builds and tests Debug and Release on windows-latest. Pushing a `v*.*.*` tag runs `release.yml`.
+- `tools/insights-cli` is a separate Node package (`npx costats ccinsights`). It is not part of the .NET solution.
+
+## Architecture
+
+The layers follow a strict dependency chain: `Core` ← `Application` ← `Infrastructure` ← `App`.
+
+- **costats.Core** (`Pulse/`): immutable domain records.
+  - `ProviderReading` is one provider's result: `UsagePulse`, `IdentityCard`, plus `Health` and `Error`.
+  - `UsagePulse` holds the session and weekly windows, `ExtraLanes` (additional meters), `Details` (label/value rows), a `SpendingBucket`, and a `ConsumptionDigest` (token/cost history).
+  - Token counters are `long`, and every addition goes through `SaturatingMath`. Real 30-day Claude totals exceed `int.MaxValue` many times over, so keep both rules for any new counters.
+- **costats.Application**: orchestration with no I/O.
+  - Each provider implements `ISignalSource` (keyed by `Profile.ProviderId`).
+  - `PulseOrchestrator`, a hosted `BackgroundService`, polls every source on a timer and publishes `PulseState` through `PulseBroadcaster`, an `IObservable`.
+  - When several sources share a provider id, `SourceSelector` picks the best reading.
+  - `AppSettings` is a mutable singleton. The settings window changes it live, and sources re-read it on every refresh.
+- **costats.Infrastructure**: data sources.
+  - `Providers/` holds the Codex and Copilot sources and multicc profile discovery.
+  - `Claude/` is the Claude provider. Its pieces are described in the next section.
+  - `Expense/LogDigestor` and `Usage/UsageLogScanner` are Codex-only.
+  - `Security/CredentialVault` stores secrets in Windows Credential Manager under `CredentialKeys`.
+- **costats.App**: the WPF app.
+  - `App.xaml.cs` builds the generic host and the DI container. This is where the Claude sources are registered: one `ClaudeSource` for the default login, or one per multicc profile, with provider id `claude:<name>`.
+  - `PulseViewModel` subscribes to the pulse stream and maps each reading to a `ProviderPulseViewModel`, which the glass widget (`GlassWidgetWindow.xaml`) binds to.
+  - When multicc is active, Claude profiles are shown stacked in `Views/ClaudeMultiPanelView`.
+  - `Services/Updates/` stages self-updates from GitHub Releases. The updates are applied by `apply-update.ps1` on the next startup.
+
+### Claude provider (`src/costats.Infrastructure/Claude/`)
+
+`ClaudeSource` runs four tasks in parallel on every refresh. `ClaudeReadingBuilder` then maps the results into one `ProviderReading`. The builder is a pure function, so unit tests target it directly.
+
+1. **Quota.** Depends on `AppSettings.ClaudeUsageSource`.
+   - `Auto` tries OAuth → CLI → Web.
+   - `OAuth`, `CLI` and `Web` use only that source.
+   - If all live sources fail, the last good snapshot stays on screen, marked stale, for 24h. It is persisted to `%LOCALAPPDATA%\costats\cache\claude-usage-*.json`.
+   - `ClaudeOAuthClient` reads Claude Code's `.credentials.json` (from the profile directory, `CLAUDE_CONFIG_DIR`, or `~/.claude`).
+     - It never writes to that file. When the token has expired, the CLI is run so that Claude Code refreshes its own login.
+   - `ClaudeCliRunner` runs `claude /usage` with stdin closed.
+     - In that mode Claude Code prints the usage panel as plain text, so no ConPTY is needed.
+     - It runs in `%LOCALAPPDATA%\costats\costats-claude-probe`, and afterwards deletes that folder's transcript directory under `projects/`.
+   - `ClaudeWebClient` uses a pasted claude.ai `sessionKey` cookie.
+   - The OAuth and Web responses share a JSON shape, parsed by `ClaudeUsageParser`. The CLI text is parsed by `ClaudeCliUsageParser`.
+   - Failures are thrown as `ClaudeFetchException` with a `ClaudeFetchErrorKind`.
+2. **Local cost.**
+   - `ClaudeCostScanner` incrementally scans `projects/**/*.jsonl`. Its roots come from `ClaudeConfigPaths.ProjectRoots`.
+   - Per-file byte offsets are cached in `%LOCALAPPDATA%\costats\cache\claude-cost-*.json`.
+   - Rows are deduplicated by `message.id + requestId`: within a file the final streaming chunk wins, and across files the non-sidechain copy is preferred.
+   - Cost is computed per request at report time by `ClaudePricing`, so price changes apply without rescanning.
+3. **Admin API.** `ClaudeAdminApiClient` reads organization spend. It runs only for the default account and only when a key is saved or `ANTHROPIC_ADMIN_KEY` is set.
+4. **Status page.** `ClaudeStatusPageClient` polls status.claude.com, with a 5-minute cache.
+
+Conventions to keep when changing this provider:
+- **Never invent values.** Missing fields stay null. Unknown plans have no label; there is no default "Max". Unknown models stay unpriced and are reported as such.
+- **Units.** Monetary values in `extra_usage` and `prepaid` are cents and are divided by 100. `iguana_necktie` (cloud credits) values are already dollars.
+- **Prices.** Bundled prices in `ClaudePricing` must come from https://platform.claude.com/docs/en/about-claude/pricing.
+  - Cache-read multipliers are not always 0.1×; they differ per model.
+  - Long-context tiers apply per request, and are triggered when the prompt (input + cache reads + cache writes) exceeds the threshold.
+
+## Local data paths
+
+- Settings: `%LOCALAPPDATA%\costats\settings.json`
+- Logs: `%LOCALAPPDATA%\costats\logs\`
+- Latest pulse snapshot: `%LOCALAPPDATA%\costats\snapshots\pulse.json`
+- Codex logs: `CODEX_HOME` or `~/.codex`. `docs/COPILOT.md` covers the unofficial Copilot endpoint.
