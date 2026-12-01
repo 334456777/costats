@@ -9,6 +9,8 @@ using costats.Application.Pulse;
 using costats.Application.Security;
 using costats.Application.Settings;
 using costats.Application.Shell;
+using costats.Core.Pulse;
+using costats.Infrastructure.Claude;
 using costats.Infrastructure.Providers;
 using costats.Infrastructure.Pulse;
 using costats.Infrastructure.Security;
@@ -18,6 +20,7 @@ using costats.Infrastructure.Windows;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Serilog;
 
@@ -253,38 +256,44 @@ namespace costats.App
 
                     services.AddSingleton<IMulticcDiscovery>(discovery);
 
+                    services.AddSingleton<ClaudeStatusPageClient>();
+
+                    ISignalSource CreateClaudeSource(IServiceProvider sp, ClaudeAccount account) => new ClaudeSource(
+                        account,
+                        sp.GetRequiredService<AppSettings>(),
+                        sp.GetRequiredService<ICredentialVault>(),
+                        sp.GetRequiredService<ClaudeStatusPageClient>(),
+                        sp.GetRequiredService<ILoggerFactory>().CreateLogger<ClaudeSource>());
+
+                    static ClaudeAccount ProfileAccount(MulticcProfile profile)
+                        => new($"claude:{profile.Name}", profile.Name, profile.ConfigDir);
+
+                    var claudeAccounts = new List<ClaudeAccount>();
                     if (settings.MulticcEnabled && discovery.IsDetected && discovery.Profiles.Count > 0)
                     {
                         if (settings.MulticcSelectedProfile is not null)
                         {
-                            // Single-profile mode: register one source for the selected profile
+                            // Single-profile mode: one source for the selected profile (default login if not found).
                             var selected = discovery.Profiles
                                 .FirstOrDefault(p => p.Name.Equals(settings.MulticcSelectedProfile, StringComparison.OrdinalIgnoreCase));
-
-                            if (selected is not null)
-                            {
-                                services.AddSingleton<ISignalSource>(new MulticcClaudeLogSource(selected));
-                            }
-                            else
-                            {
-                                // Fallback to default Claude source if selected profile not found
-                                services.AddSingleton<ISignalSource, ClaudeLogSource>();
-                            }
+                            claudeAccounts.Add(selected is not null ? ProfileAccount(selected) : ClaudeAccount.Default);
                         }
                         else
                         {
-                            // Stacked mode: register one source per profile
-                            foreach (var profile in discovery.Profiles)
-                            {
-                                services.AddSingleton<ISignalSource>(new MulticcClaudeLogSource(profile));
-                            }
+                            // Stacked mode: one source per profile.
+                            claudeAccounts.AddRange(discovery.Profiles.Select(ProfileAccount));
                         }
                     }
                     else
                     {
-                        // No multicc or disabled: use default Claude source
-                        services.AddSingleton<ISignalSource, ClaudeLogSource>();
+                        claudeAccounts.Add(ClaudeAccount.Default);
                     }
+
+                    foreach (var account in claudeAccounts)
+                    {
+                        services.AddSingleton(sp => CreateClaudeSource(sp, account));
+                    }
+
                     services.AddSingleton<IPulseSnapshotWriter, JsonPulseSnapshotWriter>();
                     services.AddSingleton<IPulseOrchestrator, PulseOrchestrator>();
                     services.AddHostedService(sp => (PulseOrchestrator)sp.GetRequiredService<IPulseOrchestrator>());

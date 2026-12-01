@@ -2,16 +2,19 @@ namespace costats.Core.Pulse;
 
 /// <summary>
 /// Tracks token consumption across different categories.
+/// All counters are 64-bit and combine with saturating arithmetic: a month of
+/// heavy Claude Code use easily produces billions of cache-read tokens, which
+/// overflowed the previous 32-bit counters into negative totals.
 /// </summary>
 public sealed record TokenLedger
 {
-    public required int StandardInput { get; init; }
-    public required int CachedInput { get; init; }
-    public required int GeneratedOutput { get; init; }
-    public int CacheWriteInput { get; init; } // Claude-specific
+    public required long StandardInput { get; init; }
+    public required long CachedInput { get; init; }
+    public required long GeneratedOutput { get; init; }
+    public long CacheWriteInput { get; init; } // Claude-specific
 
-    public int TotalConsumed => StandardInput + CachedInput + GeneratedOutput + CacheWriteInput;
-    public int NetInput => StandardInput + CacheWriteInput; // Excludes cache reads
+    public long TotalConsumed => SaturatingMath.Add(StandardInput, CachedInput, GeneratedOutput, CacheWriteInput);
+    public long NetInput => SaturatingMath.Add(StandardInput, CacheWriteInput); // Excludes cache reads
 
     public static TokenLedger Empty => new()
     {
@@ -23,10 +26,10 @@ public sealed record TokenLedger
 
     public TokenLedger Combine(TokenLedger other) => new()
     {
-        StandardInput = StandardInput + other.StandardInput,
-        CachedInput = CachedInput + other.CachedInput,
-        GeneratedOutput = GeneratedOutput + other.GeneratedOutput,
-        CacheWriteInput = CacheWriteInput + other.CacheWriteInput
+        StandardInput = SaturatingMath.Add(StandardInput, other.StandardInput),
+        CachedInput = SaturatingMath.Add(CachedInput, other.CachedInput),
+        GeneratedOutput = SaturatingMath.Add(GeneratedOutput, other.GeneratedOutput),
+        CacheWriteInput = SaturatingMath.Add(CacheWriteInput, other.CacheWriteInput)
     };
 }
 

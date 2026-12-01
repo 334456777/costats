@@ -38,6 +38,24 @@ namespace costats.App
             Hide();
         }
 
+        private async void OnSaveClaudeSessionKeyClick(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is SettingsViewModel viewModel)
+            {
+                await viewModel.SaveClaudeSessionKeyAsync(ClaudeSessionKeyBox.Password);
+                ClaudeSessionKeyBox.Clear();
+            }
+        }
+
+        private async void OnSaveClaudeAdminKeyClick(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is SettingsViewModel viewModel)
+            {
+                await viewModel.SaveClaudeAdminKeyAsync(ClaudeAdminKeyBox.Password);
+                ClaudeAdminKeyBox.Clear();
+            }
+        }
+
         private async void OnSaveCopilotTokenClick(object sender, RoutedEventArgs e)
         {
             if (DataContext is SettingsViewModel viewModel)

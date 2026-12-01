@@ -54,6 +54,129 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         copilotEnabled = settings.CopilotEnabled;
         _ = LoadCopilotTokenStatusAsync();
+
+        claudeUsageSource = ClaudeUsageSources.FirstOrDefault(s => s.Equals(settings.ClaudeUsageSource, StringComparison.OrdinalIgnoreCase)) ?? "Auto";
+        claudeCliFallbackEnabled = settings.ClaudeCliFallbackEnabled;
+        claudeShowCredits = settings.ClaudeShowCredits;
+        claudeShowResetCredits = settings.ClaudeShowResetCredits;
+        claudeShowSubscriptionDates = settings.ClaudeShowSubscriptionDates;
+        claudeShowModelWindows = settings.ClaudeShowModelWindows;
+        claudeStatusPageEnabled = settings.ClaudeStatusPageEnabled;
+        claudeWorkspaceSpendEnabled = settings.ClaudeWorkspaceSpendEnabled;
+        _ = LoadClaudeSecretStatusAsync();
+    }
+
+    public static IReadOnlyList<string> ClaudeUsageSources { get; } = ["Auto", "OAuth", "CLI", "Web"];
+
+    [ObservableProperty]
+    private string claudeUsageSource;
+
+    [ObservableProperty]
+    private bool claudeCliFallbackEnabled;
+
+    [ObservableProperty]
+    private bool claudeShowCredits;
+
+    [ObservableProperty]
+    private bool claudeShowResetCredits;
+
+    [ObservableProperty]
+    private bool claudeShowSubscriptionDates;
+
+    [ObservableProperty]
+    private bool claudeShowModelWindows;
+
+    [ObservableProperty]
+    private bool claudeStatusPageEnabled;
+
+    [ObservableProperty]
+    private bool claudeWorkspaceSpendEnabled;
+
+    [ObservableProperty]
+    private string claudeSessionKeyStatus = string.Empty;
+
+    [ObservableProperty]
+    private string claudeAdminKeyStatus = string.Empty;
+
+    partial void OnClaudeUsageSourceChanged(string value) => ApplyClaudeSetting(s => s.ClaudeUsageSource = value);
+
+    partial void OnClaudeCliFallbackEnabledChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeCliFallbackEnabled = value);
+
+    partial void OnClaudeShowCreditsChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeShowCredits = value);
+
+    partial void OnClaudeShowResetCreditsChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeShowResetCredits = value);
+
+    partial void OnClaudeShowSubscriptionDatesChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeShowSubscriptionDates = value);
+
+    partial void OnClaudeShowModelWindowsChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeShowModelWindows = value);
+
+    partial void OnClaudeStatusPageEnabledChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeStatusPageEnabled = value);
+
+    partial void OnClaudeWorkspaceSpendEnabledChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeWorkspaceSpendEnabled = value);
+
+    private void ApplyClaudeSetting(Action<AppSettings> apply)
+    {
+        apply(_settings);
+        _ = SaveSettingsAsync();
+        _ = _pulseOrchestrator.RefreshOnceAsync(RefreshTrigger.Silent, CancellationToken.None);
+    }
+
+    /// <summary>Saves (or clears, when empty) the claude.ai sessionKey used by the Web source.</summary>
+    public async Task SaveClaudeSessionKeyAsync(string input)
+    {
+        var trimmed = input.Trim();
+        if (trimmed.Length > 0 && Infrastructure.Claude.ClaudeWebClient.ExtractSessionKey(trimmed) is null)
+        {
+            ClaudeSessionKeyStatus = "Paste the sessionKey value (sk-ant-…) or a Cookie header that contains it.";
+            return;
+        }
+
+        await SaveClaudeSecretAsync(CredentialKeys.ClaudeWebSessionKey, trimmed, s => ClaudeSessionKeyStatus = s, "claude.ai session");
+    }
+
+    /// <summary>Saves (or clears, when empty) the Anthropic Admin API key.</summary>
+    public async Task SaveClaudeAdminKeyAsync(string input)
+    {
+        var trimmed = input.Trim();
+        if (trimmed.Length > 0 && !trimmed.StartsWith("sk-ant-admin", StringComparison.Ordinal))
+        {
+            ClaudeAdminKeyStatus = "Admin API keys start with sk-ant-admin.";
+            return;
+        }
+
+        await SaveClaudeSecretAsync(CredentialKeys.ClaudeAdminKey, trimmed, s => ClaudeAdminKeyStatus = s, "Admin API key");
+    }
+
+    private async Task SaveClaudeSecretAsync(string key, string value, Action<string> setStatus, string label)
+    {
+        try
+        {
+            await _credentialVault.SaveAsync(key, value, CancellationToken.None);
+            setStatus(value.Length == 0 ? $"{label} cleared." : $"{label} saved to Windows Credential Manager.");
+            _ = _pulseOrchestrator.RefreshOnceAsync(RefreshTrigger.Silent, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Claude secret save failed: {ex.Message}");
+            setStatus($"Could not save {label}.");
+        }
+    }
+
+    private async Task LoadClaudeSecretStatusAsync()
+    {
+        try
+        {
+            var session = await _credentialVault.LoadAsync(CredentialKeys.ClaudeWebSessionKey, CancellationToken.None);
+            ClaudeSessionKeyStatus = string.IsNullOrWhiteSpace(session) ? "No claude.ai session saved." : "claude.ai session saved.";
+            var admin = await _credentialVault.LoadAsync(CredentialKeys.ClaudeAdminKey, CancellationToken.None);
+            ClaudeAdminKeyStatus = string.IsNullOrWhiteSpace(admin)
+                ? (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_ADMIN_KEY")) ? "No Admin API key saved." : "Using ANTHROPIC_ADMIN_KEY.")
+                : "Admin API key saved.";
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Claude secret status failed: {ex.Message}");
+        }
     }
 
     [ObservableProperty]

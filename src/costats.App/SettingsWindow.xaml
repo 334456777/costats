@@ -5,6 +5,7 @@
         Title="Settings"
         Width="360"
         SizeToContent="Height"
+        MaxHeight="760"
         WindowStyle="None"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -136,8 +137,9 @@
             <!-- Divider -->
             <Border Grid.Row="1" Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,16" />
 
-            <!-- Settings Content -->
-            <StackPanel Grid.Row="2">
+            <!-- Settings Content (scrolls when taller than MaxHeight) -->
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-12,0" Padding="0,0,12,0">
+            <StackPanel>
 
                 <!-- System Section -->
                 <TextBlock Text="SYSTEM" FontSize="10" FontWeight="SemiBold"
@@ -233,6 +235,64 @@
                                FontSize="11" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap" />
                 </StackPanel>
 
+                <!-- Claude usage source -->
+                <DockPanel Margin="0,14,0,6">
+                    <TextBlock Text="Usage source" FontSize="12"
+                               Foreground="{StaticResource TextPrimaryBrush}" DockPanel.Dock="Left"
+                               VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding ClaudeUsageSources}"
+                              SelectedItem="{Binding ClaudeUsageSource}"
+                              Style="{StaticResource SettingsComboBox}"
+                              DockPanel.Dock="Right" HorizontalAlignment="Right" Width="120" />
+                </DockPanel>
+                <TextBlock Text="Auto tries Claude Code's OAuth login, then `claude /usage`, then the claude.ai session cookie."
+                           FontSize="11" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                <CheckBox IsChecked="{Binding ClaudeCliFallbackEnabled}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
+                    <TextBlock Text="Allow running the Claude CLI" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </CheckBox>
+                <TextBlock Text="Used as a fallback and to refresh an expired login. Runs in an isolated folder and cleans up after itself."
+                           FontSize="11" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap" Margin="30,0,0,10" />
+
+                <CheckBox IsChecked="{Binding ClaudeShowModelWindows}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
+                    <TextBlock Text="Model-specific weekly limits and Daily Routines" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </CheckBox>
+                <CheckBox IsChecked="{Binding ClaudeShowCredits}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
+                    <TextBlock Text="Extra usage, credits and cloud credits" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </CheckBox>
+                <CheckBox IsChecked="{Binding ClaudeShowResetCredits}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
+                    <TextBlock Text="Limit Reset Credits" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </CheckBox>
+                <CheckBox IsChecked="{Binding ClaudeShowSubscriptionDates}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
+                    <TextBlock Text="Plan renewal / expiry (needs claude.ai session)" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </CheckBox>
+                <CheckBox IsChecked="{Binding ClaudeStatusPageEnabled}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,12">
+                    <TextBlock Text="Show status.claude.com incidents" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </CheckBox>
+
+                <TextBlock Text="claude.ai sessionKey (Web source)" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                <TextBlock Text="From your browser's claude.ai cookies. Leave empty and save to clear."
+                           FontSize="11" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                <DockPanel Margin="0,6,0,4">
+                    <Button Content="Save" Click="OnSaveClaudeSessionKeyClick" Style="{StaticResource SettingsButton}"
+                            DockPanel.Dock="Right" Margin="8,0,0,0" />
+                    <PasswordBox x:Name="ClaudeSessionKeyBox" Height="28" />
+                </DockPanel>
+                <TextBlock Text="{Binding ClaudeSessionKeyStatus}" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="0,0,0,10"
+                           Visibility="{Binding ClaudeSessionKeyStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
+
+                <TextBlock Text="Admin API key (organization spend)" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                <DockPanel Margin="0,6,0,4">
+                    <Button Content="Save" Click="OnSaveClaudeAdminKeyClick" Style="{StaticResource SettingsButton}"
+                            DockPanel.Dock="Right" Margin="8,0,0,0" />
+                    <PasswordBox x:Name="ClaudeAdminKeyBox" Height="28" />
+                </DockPanel>
+                <TextBlock Text="{Binding ClaudeAdminKeyStatus}" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="0,0,0,6"
+                           Visibility="{Binding ClaudeAdminKeyStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
+                <CheckBox IsChecked="{Binding ClaudeWorkspaceSpendEnabled}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,0">
+                    <TextBlock Text="Break down Admin API spend by workspace" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
+                </CheckBox>
+
                 <!-- Divider -->
                 <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,16,0,16" />
 
@@ -304,6 +364,7 @@
                 </DockPanel>
 
             </StackPanel>
+            </ScrollViewer>
 
             <!-- Footer -->
             <StackPanel Grid.Row="3" Margin="0,16,0,0">
