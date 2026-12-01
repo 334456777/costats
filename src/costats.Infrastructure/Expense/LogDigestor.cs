@@ -5,110 +5,14 @@ using costats.Core.Pulse;
 namespace costats.Infrastructure.Expense;
 
 /// <summary>
-/// Parses JSONL log files and extracts token consumption data.
+/// Parses Codex JSONL session logs and extracts token consumption data.
+/// Claude logs are handled by <c>costats.Infrastructure.Claude.ClaudeCostScanner</c>.
 /// </summary>
 public static class LogDigestor
 {
     private const int MaxLineLength = 512 * 1024;
     private const int FileReadBufferSize = 16 * 1024;
-    private const int MaxDedupeKeyCount = 250_000;
 
-    /// <summary>
-    /// Digests Claude Code log files and produces consumption slices.
-    /// </summary>
-    public static Task<IReadOnlyList<ConsumptionSlice>> DigestClaudeLogsAsync(
-        DateOnly since,
-        DateOnly until,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.Run(() => DigestClaudeLogsCore(since, until, cancellationToken), cancellationToken);
-    }
-
-    /// <summary>
-    /// Digests Claude Code log files from a specific directory and produces consumption slices.
-    /// </summary>
-    public static Task<IReadOnlyList<ConsumptionSlice>> DigestClaudeLogsAsync(
-        string logDirectory,
-        DateOnly since,
-        DateOnly until,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.Run(() => DigestClaudeLogsCore(logDirectory, since, until, cancellationToken), cancellationToken);
-    }
-
-    private static IReadOnlyList<ConsumptionSlice> DigestClaudeLogsCore(
-        DateOnly since,
-        DateOnly until,
-        CancellationToken cancellationToken)
-    {
-        var logDir = GetClaudeLogDirectory();
-        if (!Directory.Exists(logDir))
-            return [];
-
-        var aggregates = new Dictionary<DateOnly, Dictionary<string, SliceAccumulator>>();
-        var dedupeSet = new HashSet<MessageRequestKey>();
-        var cutoff = since.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) - TimeSpan.FromDays(1);
-
-        // Scan all project directories recursively (includes subagents subdirectories)
-        foreach (var projectDir in Directory.EnumerateDirectories(logDir))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ScanClaudeDirectoryRecursive(projectDir, since, until, cutoff, aggregates, dedupeSet, cancellationToken);
-        }
-
-        return BuildAggregatedSlices(aggregates);
-    }
-
-    private static IReadOnlyList<ConsumptionSlice> DigestClaudeLogsCore(
-        string logDirectory,
-        DateOnly since,
-        DateOnly until,
-        CancellationToken cancellationToken)
-    {
-        if (!Directory.Exists(logDirectory))
-            return [];
-
-        var aggregates = new Dictionary<DateOnly, Dictionary<string, SliceAccumulator>>();
-        var dedupeSet = new HashSet<MessageRequestKey>();
-        var cutoff = since.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) - TimeSpan.FromDays(1);
-
-        foreach (var projectDir in Directory.EnumerateDirectories(logDirectory))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ScanClaudeDirectoryRecursive(projectDir, since, until, cutoff, aggregates, dedupeSet, cancellationToken);
-        }
-
-        return BuildAggregatedSlices(aggregates);
-    }
-
-    private static void ScanClaudeDirectoryRecursive(
-        string directory,
-        DateOnly since,
-        DateOnly until,
-        DateTime cutoff,
-        Dictionary<DateOnly, Dictionary<string, SliceAccumulator>> aggregates,
-        HashSet<MessageRequestKey> dedupeSet,
-        CancellationToken cancellationToken)
-    {
-        // Scan jsonl files in current directory
-        foreach (var file in Directory.EnumerateFiles(directory, "*.jsonl"))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (File.GetLastWriteTimeUtc(file) < cutoff)
-                continue;
-
-            DigestClaudeFile(file, since, until, aggregates, dedupeSet, cancellationToken);
-        }
-
-        // Recurse into subdirectories (e.g., subagents/)
-        foreach (var subDir in Directory.EnumerateDirectories(directory))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ScanClaudeDirectoryRecursive(subDir, since, until, cutoff, aggregates, dedupeSet, cancellationToken);
-        }
-    }
 
     /// <summary>
     /// Digests Codex log files and produces consumption slices.
@@ -143,80 +47,6 @@ public static class LogDigestor
         return BuildAggregatedSlices(aggregates);
     }
 
-    private static void DigestClaudeFile(
-        string filePath,
-        DateOnly since,
-        DateOnly until,
-        Dictionary<DateOnly, Dictionary<string, SliceAccumulator>> aggregates,
-        HashSet<MessageRequestKey> dedupeSet,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            foreach (var line in ReadLines(filePath, cancellationToken))
-            {
-                if (string.IsNullOrWhiteSpace(line))
-                    continue;
-
-                // Quick pre-filter before parsing JSON
-                if (!line.Contains("\"type\":\"assistant\"") || !line.Contains("\"usage\""))
-                    continue;
-
-                try
-                {
-                    using var doc = JsonDocument.Parse(line);
-                    var root = doc.RootElement;
-
-                    if (!TryGetString(root, "type", out var type) || type != "assistant")
-                        continue;
-
-                    if (!TryGetString(root, "timestamp", out var timestamp))
-                        continue;
-
-                    var entryDate = ParseDateFromTimestamp(timestamp);
-                    if (entryDate is null || entryDate < since || entryDate > until)
-                        continue;
-
-                    if (!root.TryGetProperty("message", out var message))
-                        continue;
-
-                    if (!TryGetString(message, "model", out var model))
-                        continue;
-
-                    if (!message.TryGetProperty("usage", out var usage))
-                        continue;
-
-                    // Deduplicate by message ID + request ID (streaming sends duplicates)
-                    var messageId = TryGetString(message, "id", out var mid) ? mid : null;
-                    var requestId = TryGetString(root, "requestId", out var rid) ? rid : null;
-                    if (messageId is not null && requestId is not null)
-                    {
-                        if (!TryAddDedupeKey(dedupeSet, new MessageRequestKey(messageId, requestId)))
-                            continue;
-                    }
-
-                    var ledger = ExtractClaudeLedger(usage);
-                    if (ledger.TotalConsumed == 0)
-                        continue;
-
-                    var rate = TariffRegistry.FindClaudeRate(model);
-                    var cost = rate.ComputeCost(ledger);
-
-                    AddAggregate(aggregates, entryDate.Value, model, ledger, cost);
-                }
-                catch (JsonException)
-                {
-                    // Skip malformed lines
-                }
-            }
-        }
-        catch (IOException)
-        {
-            // File access error, skip
-        }
-
-    }
-
     private static void DigestCodexFile(
         string filePath,
         DateOnly since,
@@ -226,7 +56,7 @@ public static class LogDigestor
     {
         string? currentModel = null;
         // Track cumulative totals per file (each file is a session)
-        int prevInput = 0, prevCached = 0, prevOutput = 0;
+        long prevInput = 0, prevCached = 0, prevOutput = 0;
 
         try
         {
@@ -294,23 +124,23 @@ public static class LogDigestor
                         : currentModel ?? "gpt-5";
 
                     // Extract token counts - prefer last_token_usage for incremental, fall back to delta from totals
-                    int deltaInput = 0, deltaCached = 0, deltaOutput = 0;
+                    long deltaInput = 0, deltaCached = 0, deltaOutput = 0;
 
                     if (info.TryGetProperty("last_token_usage", out var last) && last.ValueKind == JsonValueKind.Object)
                     {
                         // Use incremental values directly
-                        deltaInput = Math.Max(0, GetIntOrZero(last, "input_tokens"));
-                        deltaCached = GetIntOrZero(last, "cached_input_tokens");
-                        if (deltaCached == 0) deltaCached = GetIntOrZero(last, "cache_read_input_tokens");
-                        deltaOutput = Math.Max(0, GetIntOrZero(last, "output_tokens"));
+                        deltaInput = Math.Max(0, GetLongOrZero(last, "input_tokens"));
+                        deltaCached = GetLongOrZero(last, "cached_input_tokens");
+                        if (deltaCached == 0) deltaCached = GetLongOrZero(last, "cache_read_input_tokens");
+                        deltaOutput = Math.Max(0, GetLongOrZero(last, "output_tokens"));
                     }
                     else if (info.TryGetProperty("total_token_usage", out var totals) && totals.ValueKind == JsonValueKind.Object)
                     {
                         // Calculate delta from cumulative totals
-                        var currInput = GetIntOrZero(totals, "input_tokens");
-                        var currCached = GetIntOrZero(totals, "cached_input_tokens");
-                        if (currCached == 0) currCached = GetIntOrZero(totals, "cache_read_input_tokens");
-                        var currOutput = GetIntOrZero(totals, "output_tokens");
+                        var currInput = GetLongOrZero(totals, "input_tokens");
+                        var currCached = GetLongOrZero(totals, "cached_input_tokens");
+                        if (currCached == 0) currCached = GetLongOrZero(totals, "cache_read_input_tokens");
+                        var currOutput = GetLongOrZero(totals, "output_tokens");
 
                         deltaInput = Math.Max(0, currInput - prevInput);
                         deltaCached = Math.Max(0, currCached - prevCached);
@@ -356,22 +186,6 @@ public static class LogDigestor
         }
     }
 
-    private static TokenLedger ExtractClaudeLedger(JsonElement usage)
-    {
-        var input = GetIntOrZero(usage, "input_tokens");
-        var cacheRead = GetIntOrZero(usage, "cache_read_input_tokens");
-        var cacheCreate = GetIntOrZero(usage, "cache_creation_input_tokens");
-        var output = GetIntOrZero(usage, "output_tokens");
-
-        return new TokenLedger
-        {
-            StandardInput = Math.Max(0, input),
-            CachedInput = Math.Max(0, cacheRead),
-            CacheWriteInput = Math.Max(0, cacheCreate),
-            GeneratedOutput = Math.Max(0, output)
-        };
-    }
-
     private static IReadOnlyList<ConsumptionSlice> BuildAggregatedSlices(
         Dictionary<DateOnly, Dictionary<string, SliceAccumulator>> aggregates)
     {
@@ -413,10 +227,10 @@ public static class LogDigestor
             accumulator = new SliceAccumulator();
         }
 
-        accumulator.StandardInput += ledger.StandardInput;
-        accumulator.CachedInput += ledger.CachedInput;
-        accumulator.CacheWriteInput += ledger.CacheWriteInput;
-        accumulator.GeneratedOutput += ledger.GeneratedOutput;
+        accumulator.StandardInput = SaturatingMath.Add(accumulator.StandardInput, ledger.StandardInput);
+        accumulator.CachedInput = SaturatingMath.Add(accumulator.CachedInput, ledger.CachedInput);
+        accumulator.CacheWriteInput = SaturatingMath.Add(accumulator.CacheWriteInput, ledger.CacheWriteInput);
+        accumulator.GeneratedOutput = SaturatingMath.Add(accumulator.GeneratedOutput, ledger.GeneratedOutput);
         accumulator.Cost += cost;
         byModel[modelIdentifier] = accumulator;
     }
@@ -425,20 +239,11 @@ public static class LogDigestor
     {
         return new TokenLedger
         {
-            StandardInput = ClampToInt(accumulator.StandardInput),
-            CachedInput = ClampToInt(accumulator.CachedInput),
-            CacheWriteInput = ClampToInt(accumulator.CacheWriteInput),
-            GeneratedOutput = ClampToInt(accumulator.GeneratedOutput)
+            StandardInput = accumulator.StandardInput,
+            CachedInput = accumulator.CachedInput,
+            CacheWriteInput = accumulator.CacheWriteInput,
+            GeneratedOutput = accumulator.GeneratedOutput
         };
-    }
-
-    private static int ClampToInt(long value)
-    {
-        if (value > int.MaxValue)
-            return int.MaxValue;
-        if (value < int.MinValue)
-            return int.MinValue;
-        return (int)value;
     }
 
     private static IEnumerable<string> ReadLines(string filePath, CancellationToken cancellationToken)
@@ -465,12 +270,6 @@ public static class LogDigestor
 
             yield return line;
         }
-    }
-
-    private static string GetClaudeLogDirectory()
-    {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return Path.Combine(home, ".claude", "projects");
     }
 
     private static string GetCodexLogDirectory()
@@ -547,10 +346,10 @@ public static class LogDigestor
         return false;
     }
 
-    private static int GetIntOrZero(JsonElement element, string propertyName)
+    private static long GetLongOrZero(JsonElement element, string propertyName)
     {
         if (element.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.Number)
-            return prop.GetInt32();
+            return prop.TryGetInt64(out var value) ? Math.Max(0, value) : 0;
         return 0;
     }
 
@@ -592,19 +391,6 @@ public static class LogDigestor
 
         return overflowed ? string.Empty : buffer.ToString();
     }
-
-    private static bool TryAddDedupeKey(HashSet<MessageRequestKey> dedupeSet, MessageRequestKey key)
-    {
-        // Bound memory for very large log histories.
-        if (dedupeSet.Count >= MaxDedupeKeyCount)
-        {
-            dedupeSet.Clear();
-        }
-
-        return dedupeSet.Add(key);
-    }
-
-    private readonly record struct MessageRequestKey(string MessageId, string RequestId);
 
     private record struct SliceAccumulator
     {

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using costats.Core.Pulse;
 
 namespace costats.Infrastructure.Usage;
 
@@ -10,24 +11,11 @@ internal sealed class UsageLogScanner
     private readonly TimeSpan _weeklyWindow = TimeSpan.FromDays(7);
     private const int MaxLineLength = 512 * 1024; // 512 KB cap per line
     private const int FileReadBufferSize = 16 * 1024;
-    private const int MaxDedupeKeyCount = 200_000;
 
     public Task<UsageLogResult> ScanCodexAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.Run(() => ScanCodexCore(cancellationToken), cancellationToken);
-    }
-
-    public Task<UsageLogResult> ScanClaudeAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.Run(() => ScanClaudeCore(cancellationToken), cancellationToken);
-    }
-
-    public Task<UsageLogResult> ScanClaudeAsync(string configDir, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.Run(() => ScanClaudeCore(configDir, cancellationToken), cancellationToken);
     }
 
     private UsageLogResult ScanCodexCore(CancellationToken cancellationToken)
@@ -170,246 +158,6 @@ internal sealed class UsageLogScanner
             latestSessionId);
     }
 
-    private UsageLogResult ScanClaudeCore(CancellationToken cancellationToken)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var sessionCutoff = now - _sessionWindow;
-        var weekCutoff = now - _weeklyWindow;
-
-        long sessionTokens = 0;
-        long weekTokens = 0;
-        DateTimeOffset? latest = null;
-        DateTimeOffset? sessionStart = null;
-        var seenKeys = new HashSet<MessageRequestKey>(MessageRequestKeyComparer.Instance);
-
-        foreach (var file in EnumerateClaudeFiles(weekCutoff))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var stream = new FileStream(file, new FileStreamOptions
-            {
-                Mode = FileMode.Open,
-                Access = FileAccess.Read,
-                Share = FileShare.ReadWrite,
-                Options = FileOptions.SequentialScan,
-                BufferSize = FileReadBufferSize
-            });
-            using var reader = new StreamReader(stream);
-            string? line;
-            var lineBuffer = new StringBuilder();
-
-            while ((line = ReadLineLimited(reader, lineBuffer)) is not null)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (line.Length == 0 || !line.Contains("\"type\""))
-                {
-                    continue;
-                }
-
-                JsonDocument? doc = null;
-                try
-                {
-                    doc = JsonDocument.Parse(line);
-                    var root = doc.RootElement;
-                    if (!root.TryGetProperty("type", out var typeElement))
-                    {
-                        continue;
-                    }
-
-                    var type = typeElement.GetString();
-                    if (!string.Equals(type, "assistant", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    if (!TryGetTimestamp(root, out var timestamp))
-                    {
-                        continue;
-                    }
-
-                    if (!root.TryGetProperty("message", out var messageElement))
-                    {
-                        continue;
-                    }
-
-                    if (!messageElement.TryGetProperty("usage", out var usageElement) ||
-                        usageElement.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    var messageId = messageElement.TryGetProperty("id", out var messageIdElement)
-                        ? messageIdElement.GetString()
-                        : null;
-                    var requestId = root.TryGetProperty("requestId", out var requestIdElement)
-                        ? requestIdElement.GetString()
-                        : null;
-                    if (!string.IsNullOrWhiteSpace(messageId) && !string.IsNullOrWhiteSpace(requestId))
-                    {
-                        if (!TryAddDedupeKey(seenKeys, new MessageRequestKey(messageId, requestId)))
-                        {
-                            continue;
-                        }
-                    }
-
-                    var tokens = ExtractClaudeTokens(usageElement);
-                    if (tokens == 0)
-                    {
-                        continue;
-                    }
-
-                    if (timestamp >= weekCutoff)
-                    {
-                        weekTokens += tokens;
-                    }
-
-                    if (timestamp >= sessionCutoff)
-                    {
-                        sessionTokens += tokens;
-                        if (sessionStart is null || timestamp < sessionStart)
-                        {
-                            sessionStart = timestamp;
-                        }
-                    }
-
-                    if (latest is null || timestamp > latest)
-                    {
-                        latest = timestamp;
-                    }
-                }
-                catch (JsonException)
-                {
-                    continue;
-                }
-                finally
-                {
-                    doc?.Dispose();
-                }
-            }
-        }
-
-        return new UsageLogResult(sessionTokens, weekTokens, latest, sessionStart, null);
-    }
-
-    private UsageLogResult ScanClaudeCore(string configDir, CancellationToken cancellationToken)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var sessionCutoff = now - _sessionWindow;
-        var weekCutoff = now - _weeklyWindow;
-
-        long sessionTokens = 0;
-        long weekTokens = 0;
-        DateTimeOffset? latest = null;
-        DateTimeOffset? sessionStart = null;
-        var seenKeys = new HashSet<MessageRequestKey>(MessageRequestKeyComparer.Instance);
-
-        foreach (var file in EnumerateClaudeFiles(configDir, weekCutoff))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var stream = new FileStream(file, new FileStreamOptions
-            {
-                Mode = FileMode.Open,
-                Access = FileAccess.Read,
-                Share = FileShare.ReadWrite,
-                Options = FileOptions.SequentialScan,
-                BufferSize = FileReadBufferSize
-            });
-            using var reader = new StreamReader(stream);
-            string? line;
-            var lineBuffer = new StringBuilder();
-
-            while ((line = ReadLineLimited(reader, lineBuffer)) is not null)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (line.Length == 0 || !line.Contains("\"type\""))
-                {
-                    continue;
-                }
-
-                JsonDocument? doc = null;
-                try
-                {
-                    doc = JsonDocument.Parse(line);
-                    var root = doc.RootElement;
-                    if (!root.TryGetProperty("type", out var typeElement))
-                    {
-                        continue;
-                    }
-
-                    var type = typeElement.GetString();
-                    if (!string.Equals(type, "assistant", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    if (!TryGetTimestamp(root, out var timestamp))
-                    {
-                        continue;
-                    }
-
-                    if (!root.TryGetProperty("message", out var messageElement))
-                    {
-                        continue;
-                    }
-
-                    if (!messageElement.TryGetProperty("usage", out var usageElement) ||
-                        usageElement.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    var messageId = messageElement.TryGetProperty("id", out var messageIdElement)
-                        ? messageIdElement.GetString()
-                        : null;
-                    var requestId = root.TryGetProperty("requestId", out var requestIdElement)
-                        ? requestIdElement.GetString()
-                        : null;
-                    if (!string.IsNullOrWhiteSpace(messageId) && !string.IsNullOrWhiteSpace(requestId))
-                    {
-                        if (!TryAddDedupeKey(seenKeys, new MessageRequestKey(messageId, requestId)))
-                        {
-                            continue;
-                        }
-                    }
-
-                    var tokens = ExtractClaudeTokens(usageElement);
-                    if (tokens == 0)
-                    {
-                        continue;
-                    }
-
-                    if (timestamp >= weekCutoff)
-                    {
-                        weekTokens += tokens;
-                    }
-
-                    if (timestamp >= sessionCutoff)
-                    {
-                        sessionTokens += tokens;
-                        if (sessionStart is null || timestamp < sessionStart)
-                        {
-                            sessionStart = timestamp;
-                        }
-                    }
-
-                    if (latest is null || timestamp > latest)
-                    {
-                        latest = timestamp;
-                    }
-                }
-                catch (JsonException)
-                {
-                    continue;
-                }
-                finally
-                {
-                    doc?.Dispose();
-                }
-            }
-        }
-
-        return new UsageLogResult(sessionTokens, weekTokens, latest, sessionStart, null);
-    }
-
     private static IEnumerable<string> EnumerateCodexFiles(DateTimeOffset oldestRelevant)
     {
         var roots = new List<string>();
@@ -444,69 +192,6 @@ internal sealed class UsageLogScanner
                     continue;
                 yield return file;
             }
-        }
-    }
-
-    private static IEnumerable<string> EnumerateClaudeFiles(DateTimeOffset oldestRelevant)
-    {
-        var roots = new List<string>();
-        var env = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
-        if (!string.IsNullOrWhiteSpace(env))
-        {
-            foreach (var part in env.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var basePath = part.Trim();
-                if (string.IsNullOrWhiteSpace(basePath))
-                {
-                    continue;
-                }
-
-                if (Path.GetFileName(basePath).Equals("projects", StringComparison.OrdinalIgnoreCase))
-                {
-                    roots.Add(basePath);
-                }
-                else
-                {
-                    roots.Add(Path.Combine(basePath, "projects"));
-                }
-            }
-        }
-        else
-        {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            roots.Add(Path.Combine(home, ".config", "claude", "projects"));
-            roots.Add(Path.Combine(home, ".claude", "projects"));
-        }
-
-        foreach (var root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (!Directory.Exists(root))
-            {
-                continue;
-            }
-
-            foreach (var file in Directory.EnumerateFiles(root, "*.jsonl", SearchOption.AllDirectories))
-            {
-                if (File.GetLastWriteTimeUtc(file) < (oldestRelevant - TimeSpan.FromDays(1)).UtcDateTime)
-                    continue;
-                yield return file;
-            }
-        }
-    }
-
-    private static IEnumerable<string> EnumerateClaudeFiles(string configDir, DateTimeOffset oldestRelevant)
-    {
-        var projectsDir = Path.Combine(configDir, "projects");
-        if (!Directory.Exists(projectsDir))
-        {
-            yield break;
-        }
-
-        foreach (var file in Directory.EnumerateFiles(projectsDir, "*.jsonl", SearchOption.AllDirectories))
-        {
-            if (File.GetLastWriteTimeUtc(file) < (oldestRelevant - TimeSpan.FromDays(1)).UtcDateTime)
-                continue;
-            yield return file;
         }
     }
 
@@ -589,26 +274,17 @@ internal sealed class UsageLogScanner
         return TokenTotals.Empty;
     }
 
-    private static long ExtractClaudeTokens(JsonElement usageElement)
-    {
-        var input = GetInt(usageElement, "input_tokens");
-        var cacheCreate = GetInt(usageElement, "cache_creation_input_tokens");
-        var cacheRead = GetInt(usageElement, "cache_read_input_tokens");
-        var output = GetInt(usageElement, "output_tokens");
-        return input + cacheCreate + cacheRead + output;
-    }
-
-    private static int GetInt(JsonElement element, string primary, string? secondary = null)
+    private static long GetInt(JsonElement element, string primary, string? secondary = null)
     {
         if (element.TryGetProperty(primary, out var primaryElement) &&
-            primaryElement.TryGetInt32(out var primaryValue))
+            primaryElement.TryGetInt64(out var primaryValue))
         {
             return primaryValue;
         }
 
         if (secondary is not null &&
             element.TryGetProperty(secondary, out var secondaryElement) &&
-            secondaryElement.TryGetInt32(out var secondaryValue))
+            secondaryElement.TryGetInt64(out var secondaryValue))
         {
             return secondaryValue;
         }
@@ -656,17 +332,17 @@ internal sealed class UsageLogScanner
     {
         public static TokenTotals Empty => new(0, 0, 0);
 
-        public TokenTotals(int input, int cached, int output)
+        public TokenTotals(long input, long cached, long output)
         {
             Input = input;
             Cached = cached;
             Output = output;
         }
 
-        public int Input { get; }
-        public int Cached { get; }
-        public int Output { get; }
-        public long Total => (long)Input + Cached + Output;
+        public long Input { get; }
+        public long Cached { get; }
+        public long Output { get; }
+        public long Total => SaturatingMath.Add(Input, Cached, Output);
 
         public TokenTotals Delta(TokenTotals previous)
         {
@@ -678,38 +354,7 @@ internal sealed class UsageLogScanner
 
         public TokenTotals Add(TokenTotals other)
         {
-            return new TokenTotals(Input + other.Input, Cached + other.Cached, Output + other.Output);
-        }
-    }
-
-    private readonly record struct MessageRequestKey(string MessageId, string RequestId);
-
-    private static bool TryAddDedupeKey(HashSet<MessageRequestKey> dedupeSet, MessageRequestKey key)
-    {
-        // Bound memory for very large log histories.
-        if (dedupeSet.Count >= MaxDedupeKeyCount)
-        {
-            dedupeSet.Clear();
-        }
-
-        return dedupeSet.Add(key);
-    }
-
-    private sealed class MessageRequestKeyComparer : IEqualityComparer<MessageRequestKey>
-    {
-        public static MessageRequestKeyComparer Instance { get; } = new();
-
-        public bool Equals(MessageRequestKey x, MessageRequestKey y)
-        {
-            return string.Equals(x.MessageId, y.MessageId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(x.RequestId, y.RequestId, StringComparison.OrdinalIgnoreCase);
-        }
-
-        public int GetHashCode(MessageRequestKey obj)
-        {
-            return HashCode.Combine(
-                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.MessageId),
-                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.RequestId));
+            return new TokenTotals(SaturatingMath.Add(Input, other.Input), SaturatingMath.Add(Cached, other.Cached), SaturatingMath.Add(Output, other.Output));
         }
     }
 }

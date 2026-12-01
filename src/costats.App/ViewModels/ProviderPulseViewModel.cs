@@ -115,6 +115,35 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
     [ObservableProperty]
     private string monthTokensText = "--";
 
+    // Visibility of the primary meters. Claude can omit the 5-hour session window
+    // (weekly-only plans) and the weekly window (spend-only accounts).
+    [ObservableProperty]
+    private bool hasSession = true;
+
+    [ObservableProperty]
+    private bool hasWeek = true;
+
+    // Additional meters (model-scoped weekly, Daily Routines, monthly spend cap)
+    [ObservableProperty]
+    private IReadOnlyList<QuotaLaneViewModel> extraLanes = [];
+
+    [ObservableProperty]
+    private bool hasExtraLanes;
+
+    // Detail rows (reset credits, cloud credits, renewal, Admin API spend, projects, status)
+    [ObservableProperty]
+    private IReadOnlyList<DetailRowViewModel> details = [];
+
+    [ObservableProperty]
+    private bool hasDetails;
+
+    // Fetch error shown alongside (possibly stale) data
+    [ObservableProperty]
+    private string errorText = string.Empty;
+
+    [ObservableProperty]
+    private bool hasError;
+
     // Legacy properties for compatibility
     [ObservableProperty]
     private string sessionText = "--";
@@ -132,13 +161,14 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
             ProviderId = reading.Usage?.ProviderId ?? displayNameFallback,
             DisplayName = displayNameFallback,
             StatusSummary = FormatStatusSummary(reading),
-            PlanText = reading.Identity?.Plan ?? "Max"
+            PlanText = reading.Identity?.Plan ?? string.Empty
         };
 
         PopulateSessionMetrics(vm, reading);
         PopulateWeekMetrics(vm, reading);
         PopulateExtraUsage(vm, reading);
         PopulateCostData(vm, reading);
+        PopulateExtras(vm, reading);
 
         // Set overall status based on the higher of session or week utilization
         var sessionPercent = vm.SessionProgress * 100.0;
@@ -163,7 +193,10 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
             return;
         }
 
-        var usedPercent = CalculateUsedPercent(usage.SessionUsed, usage.SessionLimit);
+        vm.HasSession = usage.SessionUsed is not null || usage.SessionWindow is not null;
+        var usedPercent = usage.SessionPercent is { } precise
+            ? Math.Clamp(precise, 0, 100)
+            : CalculateUsedPercent(usage.SessionUsed, usage.SessionLimit);
         vm.SessionProgress = usedPercent / 100.0;
         vm.SessionUsageLabel = FormatUsageLabel(usedPercent, usage.SessionUsed);
 
@@ -199,7 +232,10 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
             return;
         }
 
-        var usedPercent = CalculateUsedPercent(usage.WeekUsed, usage.WeekLimit);
+        vm.HasWeek = usage.WeekUsed is not null || usage.WeekWindow is not null;
+        var usedPercent = usage.WeekPercent is { } precise
+            ? Math.Clamp(precise, 0, 100)
+            : CalculateUsedPercent(usage.WeekUsed, usage.WeekLimit);
         vm.WeekProgress = usedPercent / 100.0;
         vm.WeekUsageLabel = FormatUsageLabel(usedPercent, usage.WeekUsed);
 
@@ -242,8 +278,9 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
         switch (bucket.Kind)
         {
             case BucketKind.OverageSpend:
-                // Claude-style: show spent / ceiling
-                vm.ExtraUsageLabel = $"Overage: {bucket.CurrencySymbol}{bucket.Consumed:F2} / {bucket.CurrencySymbol}{bucket.Ceiling:F2}";
+                // Claude-style: show spent / ceiling, plus the monthly rollover when known
+                var resets = bucket.CycleEndsAt is { } cycleEnd ? $" · resets {UsageFormatter.ResetCountdown(cycleEnd)}" : string.Empty;
+                vm.ExtraUsageLabel = $"Extra usage: {bucket.CurrencySymbol}{bucket.Consumed:F2} / {bucket.CurrencySymbol}{bucket.Ceiling:F2}{resets}";
                 vm.ExtraUsageProgress = bucket.FillRatio;
                 break;
 
@@ -283,6 +320,26 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
         var monthFormatted = UsageFormatter.FormatCurrency(windowCost);
         vm.CompactCostText = $"{todayFormatted} today  ·  {monthFormatted} / 30d";
         vm.HasCompactCost = true;
+    }
+
+    private static void PopulateExtras(ProviderPulseViewModel vm, ProviderReading reading)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var lanes = reading.Usage?.ExtraLanes?.Select(l => QuotaLaneViewModel.From(l, now)).ToList() ?? [];
+        vm.ExtraLanes = lanes;
+        vm.HasExtraLanes = lanes.Count > 0;
+
+        var details = reading.Usage?.Details?.Select(DetailRowViewModel.From).ToList() ?? [];
+        vm.Details = details;
+        vm.HasDetails = details.Count > 0;
+
+        // Surface the fetch error when data is shown anyway (stale or local-only), so the
+        // user knows why quotas did not refresh.
+        if (reading.Error is { Length: > 0 } error && reading.Usage is not null)
+        {
+            vm.ErrorText = error;
+            vm.HasError = true;
+        }
     }
 
     private static double CalculateUsedPercent(long? used, long? limit)

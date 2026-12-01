@@ -76,10 +76,19 @@ namespace costats.App
                 var vm = DataContext as PulseViewModel;
                 if (vm is null) return;
 
-                var targetHeight = (vm.IsMulticcActive && vm.SelectedTabIndex == 1) ? 720.0 : 580.0;
+                // The Claude tab carries extra meters and detail rows; its content scrolls beyond this.
+                var targetHeight = vm.SelectedTabIndex == 1 ? (vm.IsMulticcActive ? 720.0 : 700.0) : 580.0;
                 if (Math.Abs(Height - targetHeight) > 1.0)
                 {
+                    // Keep the edge nearest the taskbar fixed so growing never pushes the widget off-screen.
+                    var workArea = SystemParameters.WorkArea;
+                    var anchoredToBottom = Top + Height / 2 > workArea.Top + workArea.Height / 2;
+                    var bottom = Top + Height;
                     Height = targetHeight;
+                    if (anchoredToBottom)
+                    {
+                        Top = Math.Max(workArea.Top, bottom - targetHeight);
+                    }
                 }
             });
         }
