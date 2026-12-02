@@ -192,7 +192,8 @@ public static class ClaudeReadingBuilder
             Summary(input))
         {
             Health = input.Health,
-            Error = input.Error
+            Error = input.Error,
+            Account = snapshot?.Email is { Length: > 0 } email ? email : null
         };
     }
 
@@ -208,8 +209,8 @@ public static class ClaudeReadingBuilder
     {
         if (input.Snapshot is { } snapshot)
         {
-            var who = snapshot.Email is { Length: > 0 } email ? $" · {email}" : string.Empty;
-            var updated = $"{UsageFormatter.FormatRelativeTime(snapshot.FetchedAt, input.Now)}更新 · 来自 {SourceLabel(snapshot.Source)}{who}";
+            // The email is left out so the line fits; the widget shows it as the line's tooltip.
+            var updated = $"{UsageFormatter.FormatRelativeTime(snapshot.FetchedAt, input.Now)}更新 · 来自 {SourceLabel(snapshot.Source)}";
             return input.SnapshotIsStale ? $"数据已过期 · {updated}" : updated;
         }
 

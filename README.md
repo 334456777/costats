@@ -12,7 +12,7 @@ A lightweight Windows tray app that shows live Claude Code usage quotas, token c
 - **Identity:** account email and plan, including Max 5x / 20x and Team seat tiers.
 - **Local cost:** today and 30-day tokens and API-price cost from transcripts, with top projects. Each request is priced on its own (long-context tiers and 1-hour cache writes included).
 - **Organization spend:** today/7d/30d API spend from an optional Admin API key, with an optional per-workspace breakdown.
-- **Service status:** incidents from status.claude.com.
+- **Service status:** the current state from status.claude.com, normal or not.
 
 The Claude provider is a Windows port of [CodexBar](https://github.com/steipete/CodexBar)'s Claude support.
 

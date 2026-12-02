@@ -54,7 +54,7 @@
                     <TextBlock Grid.Column="1" Text="Claude" Style="{StaticResource SubtitleText}" VerticalAlignment="Center" />
                     <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding StatusSummary}" Style="{StaticResource CaptionText}"
                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"
-                               ToolTip="{Binding StatusSummary}" />
+                               ToolTip="{Binding StatusToolTip}" />
                     <Border Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" Padding="8,2" CornerRadius="4"
                             Background="{DynamicResource AccentFillColorDefaultBrush}"
                             Visibility="{Binding PlanText, Converter={x:Static local:StringToVisibilityConverter.Instance}}">
@@ -170,8 +170,8 @@
                     </ItemsControl>
                 </Border>
 
-                <!-- status.claude.com incident, only while the service is degraded; opens the status page -->
-                <Border Style="{StaticResource Card}" Visibility="{Binding HasServiceIssue, Converter={StaticResource BoolToVisibilityConverter}}">
+                <!-- status.claude.com state, normal or not; opens the status page -->
+                <Border Style="{StaticResource Card}" Visibility="{Binding HasServiceStatus, Converter={StaticResource BoolToVisibilityConverter}}">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" TextTrimming="CharacterEllipsis" Margin="8,0,0,0">
                             <Hyperlink NavigateUri="https://status.claude.com/" RequestNavigate="OnUsageLinkNavigate" TextDecorations="{x:Null}">
@@ -179,6 +179,9 @@
                                     <Style TargetType="Hyperlink" BasedOn="{StaticResource {x:Type Hyperlink}}">
                                         <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
                                         <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsServiceHealthy}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding IsServiceCritical}" Value="True">
                                                 <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
                                             </DataTrigger>

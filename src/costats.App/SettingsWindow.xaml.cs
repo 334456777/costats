@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using costats.App.Services;
 using costats.App.ViewModels;
 using costats.Infrastructure.Windows;
@@ -37,6 +39,25 @@ namespace costats.App
             if (e.ButtonState == MouseButtonState.Pressed)
             {
                 DragMove();
+            }
+        }
+
+        /// <summary>
+        /// A closed drop-down ignores the mouse wheel, so scrolling the page never changes a setting by
+        /// accident. The wheel is passed on to the parent, so the page scrolls as it would anywhere else.
+        /// </summary>
+        private void OnComboBoxPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (sender is not ComboBox { IsDropDownOpen: false } comboBox) return;
+
+            e.Handled = true;
+            if (VisualTreeHelper.GetParent(comboBox) is UIElement parent)
+            {
+                parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+                {
+                    RoutedEvent = MouseWheelEvent,
+                    Source = comboBox
+                });
             }
         }
 
