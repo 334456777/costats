@@ -273,12 +273,10 @@ Write-Host "Publishing app..." -ForegroundColor Yellow
 dotnet publish $projectPath `
     --configuration $Configuration `
     --runtime "win-$Platform" `
-    --self-contained true `
+    --self-contained false `
     --output $appLayout `
     -p:PublishSingleFile=true `
     -p:PublishReadyToRun=false `
-    -p:IncludeNativeLibrariesForSelfExtract=true `
-    -p:EnableCompressionInSingleFile=true `
     -p:VersionPrefix=$SemVerVersion `
     -p:Version=$SemVerVersion | Out-Null
 

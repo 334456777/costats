@@ -3,7 +3,8 @@ using costats.Application.Settings;
 
 namespace costats.Infrastructure.Settings;
 
-public sealed class JsonSettingsStore : ISettingsStore
+/// <summary>Loads and saves <see cref="AppSettings"/> as <c>%LOCALAPPDATA%\costats\settings.json</c>.</summary>
+public sealed class JsonSettingsStore
 {
     private readonly JsonSerializerOptions _serializerOptions = new(JsonSerializerDefaults.Web)
     {

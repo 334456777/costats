@@ -3,27 +3,28 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using costats.App.Services;
 using costats.Application.Pulse;
 using costats.Application.Security;
+using costats.Infrastructure.Security;
+using costats.Infrastructure.Settings;
 using costats.Application.Settings;
-using costats.Core.Pulse;
 using Microsoft.Win32;
 
 namespace costats.App.ViewModels;
 
 public sealed partial class SettingsViewModel : ObservableObject
 {
-    private readonly ISettingsStore _settingsStore;
+    private readonly JsonSettingsStore _settingsStore;
     private readonly AppSettings _settings;
-    private readonly IPulseOrchestrator _pulseOrchestrator;
-    private readonly ICredentialVault _credentialVault;
+    private readonly PulseOrchestrator _pulseOrchestrator;
+    private readonly CredentialVault _credentialVault;
     private readonly ThemeService _theme;
     private const string StartupRegistryKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "costats";
 
     public SettingsViewModel(
-        ISettingsStore settingsStore,
+        JsonSettingsStore settingsStore,
         AppSettings settings,
-        IPulseOrchestrator pulseOrchestrator,
-        ICredentialVault credentialVault,
+        PulseOrchestrator pulseOrchestrator,
+        CredentialVault credentialVault,
         ThemeService theme)
     {
         _settingsStore = settingsStore;
@@ -111,7 +112,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         apply(_settings);
         _ = SaveSettingsAsync();
-        _ = _pulseOrchestrator.RefreshOnceAsync(RefreshTrigger.Silent, CancellationToken.None);
+        _ = _pulseOrchestrator.RefreshAsync(showProgress: false);
     }
 
     /// <summary>Saves (or clears, when empty) the claude.ai sessionKey used by the Web source.</summary>
@@ -146,7 +147,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             await _credentialVault.SaveAsync(key, value, CancellationToken.None);
             setStatus(value.Length == 0 ? $"{label} cleared." : $"{label} saved to Windows Credential Manager.");
-            _ = _pulseOrchestrator.RefreshOnceAsync(RefreshTrigger.Silent, CancellationToken.None);
+            _ = _pulseOrchestrator.RefreshAsync(showProgress: false);
         }
         catch (Exception ex)
         {

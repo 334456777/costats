@@ -1,10 +1,10 @@
 using System.Net;
 using AdysTech.CredentialManager;
-using costats.Application.Security;
 
 namespace costats.Infrastructure.Security;
 
-public sealed class CredentialVault : ICredentialVault
+/// <summary>Secrets in Windows Credential Manager, under <c>costats:&lt;key&gt;</c> targets.</summary>
+public sealed class CredentialVault
 {
     private const string TargetPrefix = "costats:";
     private const string Username = "costats";

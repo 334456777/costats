@@ -1,10 +1,9 @@
 using System.Text.Json;
-using costats.Application.Pulse;
-using costats.Application.Security;
 using costats.Application.Settings;
 using costats.Core.Pulse;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
+using costats.Application.Security;
+using costats.Infrastructure.Security;
+using Serilog;
 
 namespace costats.Infrastructure.Claude;
 
@@ -14,10 +13,10 @@ namespace costats.Infrastructure.Claude;
 /// Admin API key adds organization spend; status.claude.com adds incident state.
 /// When every live source fails, the last good quota stays visible and is marked stale.
 /// </summary>
-public sealed class ClaudeSource : ISignalSource
+public sealed class ClaudeSource
 {
     public const string ProviderId = "claude";
-    private const string DisplayName = "Claude";
+    public const string DisplayName = "Claude";
 
     private static readonly TimeSpan CliMinInterval = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan CliBackoffBase = TimeSpan.FromMinutes(5);
@@ -27,9 +26,9 @@ public sealed class ClaudeSource : ISignalSource
     private static readonly TimeSpan SubscriptionTtl = TimeSpan.FromHours(1);
 
     private readonly AppSettings _settings;
-    private readonly ICredentialVault _vault;
+    private readonly CredentialVault _vault;
     private readonly ClaudeStatusPageClient _statusPage;
-    private readonly ILogger _logger;
+    private static readonly ILogger Logger = Log.ForContext<ClaudeSource>();
     private readonly ClaudeOAuthClient _oauth = new();
     private readonly ClaudeWebClient _web = new();
     private readonly ClaudeCliRunner _cli = new();
@@ -47,14 +46,12 @@ public sealed class ClaudeSource : ISignalSource
 
     public ClaudeSource(
         AppSettings settings,
-        ICredentialVault vault,
-        ClaudeStatusPageClient statusPage,
-        ILogger? logger = null)
+        CredentialVault vault,
+        ClaudeStatusPageClient statusPage)
     {
         _settings = settings;
         _vault = vault;
         _statusPage = statusPage;
-        _logger = logger ?? NullLogger.Instance;
         _scanner = new ClaudeCostScanner(
             () => ClaudeConfigPaths.ProjectRoots(),
             ClaudeCostScanner.DefaultCachePath(ProviderId));
@@ -64,8 +61,6 @@ public sealed class ClaudeSource : ISignalSource
             $"claude-usage-{ProviderId}.json");
         _web.SessionKeyRotated += key => _ = SaveRotatedSessionKeyAsync(key);
     }
-
-    public ProviderProfile Profile => new(ProviderId, DisplayName, "#FF7A00");
 
     public async Task<ProviderReading> ReadAsync(CancellationToken cancellationToken)
     {
@@ -118,12 +113,12 @@ public sealed class ClaudeSource : ISignalSource
         }
         catch (ClaudeFetchException ex)
         {
-            _logger.LogInformation("Claude quota unavailable for {Provider} ({Kind}): {Message}", ProviderId, ex.Kind, ex.Message);
+            Logger.Information("Claude quota unavailable ({Kind}): {Message}", ex.Kind, ex.Message);
             return (null, ex.Message);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Claude quota fetch failed for {Provider}", ProviderId);
+            Logger.Warning(ex, "Claude quota fetch failed");
             return (null, $"Claude usage error: {ex.Message}");
         }
     }
@@ -307,7 +302,7 @@ public sealed class ClaudeSource : ISignalSource
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Claude local cost scan failed for {Provider}", ProviderId);
+            Logger.Warning(ex, "Claude local cost scan failed");
             return null;
         }
     }
@@ -374,7 +369,7 @@ public sealed class ClaudeSource : ISignalSource
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Could not persist rotated claude.ai session key");
+            Logger.Debug(ex, "Could not persist rotated claude.ai session key");
         }
     }
 

@@ -80,7 +80,18 @@ function New-StartMenuShortcut {
     $shortcut.Save()
 }
 
+function Test-DesktopRuntime {
+    # costats is framework-dependent: it needs Microsoft.WindowsDesktop.App 10.x.
+    $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+    if (-not $dotnet) { return $false }
+    return [bool](& $dotnet.Source --list-runtimes 2>$null | Select-String '^Microsoft\.WindowsDesktop\.App 10\.')
+}
+
 Write-Host "Installing costats..." -ForegroundColor Cyan
+if (-not (Test-DesktopRuntime)) {
+    Write-Host "The .NET 10 Desktop Runtime is not installed. costats needs it to start:" -ForegroundColor Yellow
+    Write-Host "  https://dotnet.microsoft.com/download/dotnet/10.0 (Windows Desktop Runtime)" -ForegroundColor Yellow
+}
 Write-Host "Install directory: $InstallDir" -ForegroundColor Gray
 
 $downloadUrl = Get-LatestAssetUrl

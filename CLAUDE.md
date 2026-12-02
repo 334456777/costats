@@ -16,39 +16,40 @@ dotnet test costats.sln
 dotnet test costats.sln --filter "FullyQualifiedName~ClaudeCostScannerTests"   # one class
 dotnet test costats.sln --filter "FullyQualifiedName~ClaudeCostScannerTests.AppendedLinesAreParsedIncrementally"   # one test
 dotnet run --project src\costats.App                                           # run the app
-.\scripts\publish.ps1                                                          # single-file x64 + arm64 builds with .sha256
+.\scripts\publish.ps1                                                          # framework-dependent single-file x64 + arm64 builds with .sha256
 .\scripts\bump-version.ps1 -Bump patch                                         # version lives only in src/Directory.Build.props (-IncludeCli also bumps tools/insights-cli)
 ```
 
 - The app is single-instance (named pipe `costats`). If an installed copy is already running, a newly launched build only signals that copy to show its widget, then exits. Quit the running copy before testing a local build.
 - Package versions are managed centrally in `Directory.Packages.props`. Project files must not specify versions.
+- Builds are framework-dependent: the published exe needs the .NET 10 Desktop Runtime on the machine. The test project targets `net10.0-windows` because it references the WPF project.
 - CI (`.github/workflows/ci.yml`) builds and tests Debug and Release on windows-latest. Pushing a `v*.*.*` tag runs `release.yml`.
 - `tools/insights-cli` is a separate Node package (`npx costats ccinsights`). It is not part of the .NET solution.
 
 ## Architecture
 
-The layers follow a strict dependency chain: `Core` ← `Application` ← `Infrastructure` ← `App`.
+One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generic host or DI container). Its folders keep the namespaces they had as separate projects:
 
-- **costats.Core** (`Pulse/`): immutable domain records.
-  - `ProviderReading` is one provider's result: `UsagePulse`, `IdentityCard`, plus `Health` and `Error`.
+- `Core/Pulse/`: immutable records.
+  - `ProviderReading` is the Claude result: `UsagePulse`, `IdentityCard`, plus `Health` and `Error`.
   - `UsagePulse` holds the session and weekly windows, `ExtraLanes` (additional meters), `Details` (label/value rows), a `SpendingBucket`, and a `ConsumptionDigest` (token/cost history).
   - Token counters are `long`, and every addition goes through `SaturatingMath`. Real 30-day Claude totals exceed `int.MaxValue` many times over, so keep both rules for any new counters.
-- **costats.Application**: orchestration with no I/O.
-  - Each provider implements `ISignalSource` (keyed by `Profile.ProviderId`).
-  - `PulseOrchestrator`, a hosted `BackgroundService`, polls every source on a timer and publishes `PulseState` through `PulseBroadcaster`, an `IObservable`.
-  - When several sources share a provider id, `SourceSelector` picks the best reading.
-  - `AppSettings` is a mutable singleton. The settings window changes it live, and sources re-read it on every refresh.
-- **costats.Infrastructure**: data sources.
+- `Application/`:
+  - `PulseOrchestrator` reads `ClaudeSource` on a timer, one read at a time, and raises `Updated` with a `PulseState`.
+  - `AppSettings` is mutable and shared. The settings window changes it live, and `ClaudeSource` re-reads it on every refresh.
+- `Infrastructure/`:
   - `Claude/` is the Claude provider. Its pieces are described in the next section.
   - `Security/CredentialVault` stores secrets in Windows Credential Manager under `CredentialKeys`.
-- **costats.App**: the WPF app.
-  - `App.xaml.cs` builds the generic host and the DI container. It registers one `ClaudeSource` (provider id `claude`) for the default Claude Code login.
-  - `PulseViewModel` subscribes to the pulse stream and maps the Claude reading to a `ProviderPulseViewModel`, which the glass widget (`GlassWidgetWindow.xaml`) binds to. The widget and settings window hide their scrollbars; content scrolls with the mouse wheel.
+- App (project root, `Services/`, `ViewModels/`):
+  - `PulseViewModel` maps each `PulseState` to a `ProviderPulseViewModel`, which the widget (`GlassWidgetWindow.xaml`) binds to. The widget and settings window hide their scrollbars; content scrolls with the mouse wheel. The widget is mouse-only: Tab does not move focus there.
+  - `HotkeyService` registers `AppSettings.Hotkey` with Win32 `RegisterHotKey`; `TrayHost` owns the tray icon and shows the windows.
   - Usage bars draw a pace tick (where usage would be at an even rate) through the `PaceMarker` attached properties in the bar template.
   - Styling uses WPF's Fluent theme. `Services/ThemeService` sets `Application.ThemeMode` from `AppSettings.Theme` (System, Light or Dark) and gives both borderless windows their DWM backdrop: Acrylic for the widget, Mica for Settings. Shared styles live in `App.xaml`. Colors are `DynamicResource` references to Fluent theme keys (such as `TextFillColorPrimaryBrush` or `SystemFillColorCriticalBrush`), so they follow theme switches. The only fixed colors are the Claude logo and the close button's red hover.
   - `ThemeMode` is marked experimental (`WPF0001`) in .NET 10; `ThemeService` suppresses the warning where it sets it.
+- WPF's implicit usings leave out `System.IO` and `System.Net.Http`; the project adds them as global usings.
+- Logging is Serilog's static `Log`, writing to a daily file.
 
-### Claude provider (`src/costats.Infrastructure/Claude/`)
+### Claude provider (`src/costats.App/Infrastructure/Claude/`)
 
 `ClaudeSource` runs four tasks in parallel on every refresh. `ClaudeReadingBuilder` then maps the results into one `ProviderReading`. The builder is a pure function, so unit tests target it directly.
 
@@ -83,4 +84,4 @@ Conventions to keep when changing this provider:
 
 - Settings: `%LOCALAPPDATA%\costats\settings.json`
 - Logs: `%LOCALAPPDATA%\costats\logs\`
-- Latest pulse snapshot: `%LOCALAPPDATA%\costats\snapshots\pulse.json`
+- Caches: `%LOCALAPPDATA%\costats\cache\`

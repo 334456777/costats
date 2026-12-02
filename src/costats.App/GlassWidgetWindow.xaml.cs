@@ -4,7 +4,7 @@ using System.Windows.Input;
 using System.Windows.Navigation;
 using costats.App.Services;
 using costats.App.ViewModels;
-using costats.Application.Shell;
+using costats.Infrastructure.Windows;
 
 namespace costats.App
 {

@@ -3,7 +3,8 @@
     Publishes costats for Windows x64 and ARM64.
 
 .DESCRIPTION
-    Creates self-contained, single-file executables for distribution.
+    Creates framework-dependent, single-file executables for distribution.
+    They run on the .NET 10 Desktop Runtime, which must be installed on the target machine.
 
 .PARAMETER Version
     Version number for the build (major.minor.patch). Defaults to VersionPrefix from src/Directory.Build.props.
@@ -85,12 +86,10 @@ foreach ($rid in $platforms) {
     dotnet publish $projectPath `
         --configuration $Configuration `
         --runtime $rid `
-        --self-contained true `
+        --self-contained false `
         --output $outputPath `
         -p:PublishSingleFile=true `
         -p:PublishReadyToRun=false `
-        -p:IncludeNativeLibrariesForSelfExtract=true `
-        -p:EnableCompressionInSingleFile=true `
         -p:DebugType=embedded `
         -p:VersionPrefix=$Version `
         -p:Version=$Version
