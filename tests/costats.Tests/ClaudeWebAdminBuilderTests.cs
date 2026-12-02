@@ -217,6 +217,20 @@ public class ClaudeWebAdminBuilderTests
     }
 
     [Fact]
+    public void AReadIsReusedForAMinuteFromItsTimestamp()
+    {
+        var oauth = new ClaudeUsageSnapshot { Source = ClaudeDataSource.OAuth, FetchedAt = Now };
+
+        Assert.True(ClaudeSource.Reusable(oauth, ClaudeSourceMode.Auto, Now.AddSeconds(59)));
+        Assert.True(ClaudeSource.Reusable(oauth, ClaudeSourceMode.OAuth, Now.AddSeconds(30)));
+        Assert.False(ClaudeSource.Reusable(oauth, ClaudeSourceMode.Auto, Now.AddSeconds(60)));
+        // After switching the source, the new one is asked at once.
+        Assert.False(ClaudeSource.Reusable(oauth, ClaudeSourceMode.Web, Now.AddSeconds(10)));
+        // A timestamp from the future (the clock moved back) never blocks requests.
+        Assert.False(ClaudeSource.Reusable(oauth, ClaudeSourceMode.Auto, Now.AddSeconds(-10)));
+    }
+
+    [Fact]
     public void WorkspaceRowsFollowTheSettingAtBuildTime()
     {
         var admin = new ClaudeAdminApiClient.AdminSnapshot(1m, 2m, 3m, 0, [], [new ClaudeAdminApiClient.WorkspaceSpend("wrk_a", 3m)], Now);

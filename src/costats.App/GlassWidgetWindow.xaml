@@ -4,12 +4,9 @@
         xmlns:local="clr-namespace:costats.App"
         Title="costats"
         Width="360"
-        MinWidth="360"
-        MaxWidth="360"
-        Height="640"
-        MinHeight="320"
+        SizeToContent="Height"
         WindowStyle="None"
-        ResizeMode="CanResize"
+        ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="True"
         Background="Transparent"
@@ -22,9 +19,9 @@
     <!-- Mouse-only: Tab and arrow keys do not move focus (App.xaml.cs also hides every focus rectangle). -->
 
     <!-- Borderless window whose client area is DWM glass, so the Mica backdrop shows through.
-         Only the top and bottom edges resize it: the width stays fixed. -->
+         Its height follows the content (TrayHost caps it at the screen's work area, where the content scrolls). -->
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0,6,0,6" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False" />
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
     <Window.Resources>

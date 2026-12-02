@@ -41,7 +41,7 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
   - `Claude/` is the Claude provider. Its pieces are described in the next section.
   - `Security/CredentialVault` stores secrets in Windows Credential Manager under `CredentialKeys`.
 - App (project root, `Services/`, `ViewModels/`):
-  - `PulseViewModel` maps each `PulseState` to a new `ProviderPulseViewModel`, which the widget (`GlassWidgetWindow.xaml`) binds to. Session, weekly and extra meters share one `QuotaLaneViewModel` template. The widget and settings window hide their scrollbars; content scrolls with the mouse wheel. The widget is mouse-only: Tab does not move focus there. Its width is fixed; its top and bottom edges resize it, and the height is saved as `AppSettings.WidgetHeight` when the drag ends.
+  - `PulseViewModel` maps each `PulseState` to a new `ProviderPulseViewModel`, which the widget (`GlassWidgetWindow.xaml`) binds to. Session, weekly and extra meters share one `QuotaLaneViewModel` template. The widget and settings window hide their scrollbars; content scrolls with the mouse wheel. The widget is mouse-only: Tab does not move focus there. Its width is fixed and its height follows the content (`SizeToContent`), capped at the screen's work area; `TrayHost` places it again above the taskbar whenever its size changes.
   - `HotkeyService` registers `AppSettings.Hotkey` with Win32 `RegisterHotKey`; `TrayHost` owns the tray icon and shows the windows.
   - Usage bars draw a pace tick (where usage would be at an even rate) through the `PaceMarker` attached properties in the bar template.
   - Styling uses WPF's Fluent theme. `Services/ThemeService` sets `Application.ThemeMode` from `AppSettings.Theme` (System, Light or Dark) and gives both borderless windows the Mica backdrop. The widget does not use Acrylic: it lets a bright wallpaper through, which made the dark widget far brighter than Settings. Shared styles live in `App.xaml`. Colors are `DynamicResource` references to Fluent theme keys (such as `TextFillColorPrimaryBrush` or `SystemFillColorCriticalBrush`), so they follow theme switches. The only fixed colors are the Claude logo and the close button's red hover.
@@ -60,6 +60,7 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
 1. **Quota.** Depends on `AppSettings.ClaudeUsageSource`.
    - `Auto` tries OAuth → CLI → Web.
    - `OAuth`, `CLI` and `Web` use only that source.
+   - A successful read is reused for a minute, judged by its `FetchedAt`, also right after a restart: refreshes in that minute send no request. Anthropic rate-limits the usage endpoint.
    - If all live sources fail, the last good snapshot stays on screen, marked stale, for 24h. It is persisted to `%LOCALAPPDATA%\costats\cache\claude-usage-*.json`.
    - `ClaudeOAuthClient` reads Claude Code's `.credentials.json` (from `CLAUDE_CONFIG_DIR`, or `~/.claude`).
      - It never writes to that file. When the token has expired, the CLI is run so that Claude Code refreshes its own login.

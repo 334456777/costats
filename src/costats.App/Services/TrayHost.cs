@@ -234,8 +234,8 @@ namespace costats.App.Services
 
         private void OnWidgetSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            // While the user drags an edge, moving the window would fight the drag.
-            if (_widgetWindow.IsVisible && !_widgetWindow.IsInSizeMove)
+            // The height follows the content, so the widget is placed again to stay just above the taskbar.
+            if (_widgetWindow.IsVisible)
             {
                 PositionWidget();
             }
@@ -252,10 +252,10 @@ namespace costats.App.Services
         private void PositionWidget()
         {
             const double margin = 12;
-            // A height saved on a taller screen still has to fit this one.
-            _widgetWindow.MaxHeight = Math.Max(_widgetWindow.MinHeight, SystemParameters.WorkArea.Height - 2 * margin);
-            _widgetWindow.Height = Math.Min(_widgetWindow.Height, _widgetWindow.MaxHeight);
-            var position = _taskbarPosition.GetWidgetPosition(_widgetWindow.Width, _widgetWindow.Height, margin);
+            // The widget is as tall as its content, up to the screen's work area; beyond that the content scrolls.
+            _widgetWindow.MaxHeight = SystemParameters.WorkArea.Height - 2 * margin;
+            var height = _widgetWindow.ActualHeight > 0 ? _widgetWindow.ActualHeight : _widgetWindow.MaxHeight;
+            var position = _taskbarPosition.GetWidgetPosition(_widgetWindow.Width, height, margin);
             _widgetWindow.Left = position.X;
             _widgetWindow.Top = position.Y;
         }

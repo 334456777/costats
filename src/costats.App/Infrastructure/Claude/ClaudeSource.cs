@@ -19,7 +19,7 @@ public sealed class ClaudeSource
     // Part of the cost cache file name; unchanged so the existing cache keeps working.
     private const string CacheId = "claude";
 
-    private static readonly TimeSpan OAuthMinInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MinFetchInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan OAuthRateLimitGrace = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan CliMinInterval = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan CliBackoffBase = TimeSpan.FromMinutes(5);
@@ -81,6 +81,7 @@ public sealed class ClaudeSource
         await Task.WhenAll(quotaTask, costTask, adminTask, healthTask).ConfigureAwait(false);
 
         var (snapshot, error) = quotaTask.Result;
+
         var stale = false;
         if (snapshot is not null)
         {
@@ -136,6 +137,14 @@ public sealed class ClaudeSource
 
     private async Task<ClaudeUsageSnapshot> FetchQuotaAsync(ClaudeSourceMode mode, CancellationToken cancellationToken)
     {
+        // Every read is stamped with its time (FetchedAt), and the last one survives a restart in the cache file.
+        // Within a minute of it nothing is requested, whether the app just started, the widget opened or
+        // 立即刷新 was clicked: Anthropic rate-limits the usage endpoint.
+        if (_last is { } last && Reusable(last, mode, DateTimeOffset.UtcNow))
+        {
+            return last;
+        }
+
         switch (mode)
         {
             case ClaudeSourceMode.OAuth:
@@ -189,18 +198,32 @@ public sealed class ClaudeSource
     }
 
     /// <summary>
-    /// OAuth usage, guarded against Anthropic's rate limit. Starting the app, opening the widget and changing a
-    /// setting all refresh, so a result younger than a minute is reused without a request. While the endpoint
-    /// is rate-limited, a result up to 30 minutes old is kept: the fallbacks report less (the CLI has no reset
-    /// credits or per-model limits), and the header still says how old the data is.
+    /// A read less than a minute old (by its FetchedAt) is used again instead of requesting, as long as it came
+    /// from a source the current setting allows: after switching the source, the new one is asked at once.
+    /// </summary>
+    public static bool Reusable(ClaudeUsageSnapshot last, ClaudeSourceMode mode, DateTimeOffset now)
+    {
+        var age = now - last.FetchedAt;
+        if (age < TimeSpan.Zero || age >= MinFetchInterval)
+        {
+            return false;
+        }
+
+        return mode switch
+        {
+            ClaudeSourceMode.OAuth => last.Source == ClaudeDataSource.OAuth,
+            ClaudeSourceMode.Web => last.Source == ClaudeDataSource.Web,
+            ClaudeSourceMode.Cli => last.Source == ClaudeDataSource.Cli,
+            _ => true
+        };
+    }
+
+    /// <summary>
+    /// OAuth usage. While the endpoint is rate-limited, the last OAuth result up to 30 minutes old is kept:
+    /// the fallbacks report less (the CLI has no reset credits or per-model limits).
     /// </summary>
     private async Task<ClaudeUsageSnapshot> FetchOAuthAsync(bool allowCliRefresh, CancellationToken cancellationToken)
     {
-        if (_oauthResult is { } recent && DateTimeOffset.UtcNow - recent.At < OAuthMinInterval)
-        {
-            return recent.Snapshot;
-        }
-
         try
         {
             var snapshot = await FetchOAuthUncachedAsync(allowCliRefresh, cancellationToken).ConfigureAwait(false);
@@ -458,8 +481,9 @@ public sealed class ClaudeSource
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(SnapshotCachePath)!);
-            // Saved resets are live-only: never restore an inventory that may already be spent.
-            File.WriteAllText(SnapshotCachePath, JsonSerializer.Serialize(snapshot with { ResetCredits = null }));
+            // Reset credits are saved too, for the minute in which a restart reuses this read. After that the read
+            // is only a stale fallback, and stale data never shows them: they may have been spent since.
+            File.WriteAllText(SnapshotCachePath, JsonSerializer.Serialize(snapshot));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {

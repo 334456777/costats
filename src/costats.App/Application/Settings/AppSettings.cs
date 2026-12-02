@@ -6,9 +6,6 @@ public sealed class AppSettings
     public string Hotkey { get; set; } = "Ctrl+Alt+U";
     public bool StartAtLogin { get; set; } = false;
 
-    /// <summary>Widget height in DIPs, set by dragging its top or bottom edge; null is the default height.</summary>
-    public double? WidgetHeight { get; set; }
-
     /// <summary>Keep the widget open when it loses focus; it then closes from the tray icon or the hotkey.</summary>
     public bool WidgetStaysOpen { get; set; } = false;
 
