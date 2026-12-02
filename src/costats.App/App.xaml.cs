@@ -247,52 +247,12 @@ namespace costats.App
                     services.AddSingleton<CopilotUsageFetcher>();
                     services.AddSingleton<ISignalSource, CodexLogSource>();
                     services.AddSingleton<ISignalSource, CopilotPersonalSource>();
-                    // Multicc integration: conditionally register per-profile or default Claude source
-                    services.AddSingleton<MulticcConfigReader>();
-
-                    var tempReader = new MulticcConfigReader(
-                        Microsoft.Extensions.Logging.Abstractions.NullLogger<MulticcConfigReader>.Instance);
-                    var discovery = new MulticcDiscoveryService(tempReader, settings.MulticcConfigPath);
-
-                    services.AddSingleton<IMulticcDiscovery>(discovery);
-
                     services.AddSingleton<ClaudeStatusPageClient>();
-
-                    ISignalSource CreateClaudeSource(IServiceProvider sp, ClaudeAccount account) => new ClaudeSource(
-                        account,
+                    services.AddSingleton<ISignalSource>(sp => new ClaudeSource(
                         sp.GetRequiredService<AppSettings>(),
                         sp.GetRequiredService<ICredentialVault>(),
                         sp.GetRequiredService<ClaudeStatusPageClient>(),
-                        sp.GetRequiredService<ILoggerFactory>().CreateLogger<ClaudeSource>());
-
-                    static ClaudeAccount ProfileAccount(MulticcProfile profile)
-                        => new($"claude:{profile.Name}", profile.Name, profile.ConfigDir);
-
-                    var claudeAccounts = new List<ClaudeAccount>();
-                    if (settings.MulticcEnabled && discovery.IsDetected && discovery.Profiles.Count > 0)
-                    {
-                        if (settings.MulticcSelectedProfile is not null)
-                        {
-                            // Single-profile mode: one source for the selected profile (default login if not found).
-                            var selected = discovery.Profiles
-                                .FirstOrDefault(p => p.Name.Equals(settings.MulticcSelectedProfile, StringComparison.OrdinalIgnoreCase));
-                            claudeAccounts.Add(selected is not null ? ProfileAccount(selected) : ClaudeAccount.Default);
-                        }
-                        else
-                        {
-                            // Stacked mode: one source per profile.
-                            claudeAccounts.AddRange(discovery.Profiles.Select(ProfileAccount));
-                        }
-                    }
-                    else
-                    {
-                        claudeAccounts.Add(ClaudeAccount.Default);
-                    }
-
-                    foreach (var account in claudeAccounts)
-                    {
-                        services.AddSingleton(sp => CreateClaudeSource(sp, account));
-                    }
+                        sp.GetRequiredService<ILoggerFactory>().CreateLogger<ClaudeSource>()));
 
                     services.AddSingleton<IPulseSnapshotWriter, JsonPulseSnapshotWriter>();
                     services.AddSingleton<IPulseOrchestrator, PulseOrchestrator>();

@@ -8,12 +8,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace costats.Infrastructure.Claude;
 
-/// <summary>A Claude account to track: the default login or a multicc profile directory.</summary>
-public sealed record ClaudeAccount(string ProviderId, string DisplayName, string? ConfigDir)
-{
-    public static ClaudeAccount Default { get; } = new("claude", "Claude", null);
-}
-
 /// <summary>
 /// Claude provider. Quota comes from the selected live source
 /// (Auto: OAuth → CLI → Web); local transcripts supply token/cost history; an optional
@@ -22,6 +16,9 @@ public sealed record ClaudeAccount(string ProviderId, string DisplayName, string
 /// </summary>
 public sealed class ClaudeSource : ISignalSource
 {
+    public const string ProviderId = "claude";
+    private const string DisplayName = "Claude";
+
     private static readonly TimeSpan CliMinInterval = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan CliBackoffBase = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan CliBackoffCap = TimeSpan.FromHours(1);
@@ -29,7 +26,6 @@ public sealed class ClaudeSource : ISignalSource
     private static readonly TimeSpan AdminTtl = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan SubscriptionTtl = TimeSpan.FromHours(1);
 
-    private readonly ClaudeAccount _account;
     private readonly AppSettings _settings;
     private readonly ICredentialVault _vault;
     private readonly ClaudeStatusPageClient _statusPage;
@@ -50,28 +46,26 @@ public sealed class ClaudeSource : ISignalSource
     private bool _restored;
 
     public ClaudeSource(
-        ClaudeAccount account,
         AppSettings settings,
         ICredentialVault vault,
         ClaudeStatusPageClient statusPage,
         ILogger? logger = null)
     {
-        _account = account;
         _settings = settings;
         _vault = vault;
         _statusPage = statusPage;
         _logger = logger ?? NullLogger.Instance;
         _scanner = new ClaudeCostScanner(
-            () => ClaudeConfigPaths.ProjectRoots(account.ConfigDir),
-            ClaudeCostScanner.DefaultCachePath(account.ProviderId));
+            () => ClaudeConfigPaths.ProjectRoots(null),
+            ClaudeCostScanner.DefaultCachePath(ProviderId));
         _snapshotCachePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "costats", "cache",
-            $"claude-usage-{string.Concat(account.ProviderId.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_'))}.json");
+            $"claude-usage-{ProviderId}.json");
         _web.SessionKeyRotated += key => _ = SaveRotatedSessionKeyAsync(key);
     }
 
-    public ProviderProfile Profile => new(_account.ProviderId, _account.DisplayName, "#FF7A00");
+    public ProviderProfile Profile => new(ProviderId, DisplayName, "#FF7A00");
 
     public async Task<ProviderReading> ReadAsync(CancellationToken cancellationToken)
     {
@@ -103,8 +97,8 @@ public sealed class ClaudeSource : ISignalSource
 
         var (admin, adminError) = adminTask.Result;
         return ClaudeReadingBuilder.Build(new ClaudeReadingBuilder.Inputs(
-            _account.ProviderId,
-            _account.DisplayName,
+            ProviderId,
+            DisplayName,
             snapshot,
             stale,
             error,
@@ -124,12 +118,12 @@ public sealed class ClaudeSource : ISignalSource
         }
         catch (ClaudeFetchException ex)
         {
-            _logger.LogInformation("Claude quota unavailable for {Provider} ({Kind}): {Message}", _account.ProviderId, ex.Kind, ex.Message);
+            _logger.LogInformation("Claude quota unavailable for {Provider} ({Kind}): {Message}", ProviderId, ex.Kind, ex.Message);
             return (null, ex.Message);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Claude quota fetch failed for {Provider}", _account.ProviderId);
+            _logger.LogWarning(ex, "Claude quota fetch failed for {Provider}", ProviderId);
             return (null, $"Claude usage error: {ex.Message}");
         }
     }
@@ -188,7 +182,7 @@ public sealed class ClaudeSource : ISignalSource
 
     private async Task<ClaudeUsageSnapshot> FetchOAuthAsync(bool allowCliRefresh, CancellationToken cancellationToken)
     {
-        var configDir = ClaudeConfigPaths.ResolveConfigDir(_account.ConfigDir);
+        var configDir = ClaudeConfigPaths.ResolveConfigDir(null);
         var credentials = ClaudeConfigPaths.LoadCredentials(configDir)
             ?? throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.NotConfigured,
@@ -255,7 +249,7 @@ public sealed class ClaudeSource : ISignalSource
 
         try
         {
-            var snapshot = await _cli.FetchUsageAsync(_account.ConfigDir, cancellationToken).ConfigureAwait(false);
+            var snapshot = await _cli.FetchUsageAsync(null, cancellationToken).ConfigureAwait(false);
             _cliResult = (snapshot, DateTimeOffset.UtcNow);
             _cliFailures = 0;
             _cliBlockedUntil = DateTimeOffset.MinValue;
@@ -313,19 +307,13 @@ public sealed class ClaudeSource : ISignalSource
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Claude local cost scan failed for {Provider}", _account.ProviderId);
+            _logger.LogWarning(ex, "Claude local cost scan failed for {Provider}", ProviderId);
             return null;
         }
     }
 
     private async Task<(ClaudeAdminApiClient.AdminSnapshot? Snapshot, string? Error)> FetchAdminSafeAsync(CancellationToken cancellationToken)
     {
-        // Organization spend belongs to the default account only.
-        if (_account.ConfigDir is not null)
-        {
-            return (null, null);
-        }
-
         string? key;
         try
         {

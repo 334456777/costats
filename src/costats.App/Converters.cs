@@ -96,7 +96,7 @@ public sealed class BoolNegationConverter : IValueConverter
 
 /// <summary>
 /// Converts a hex color string (e.g. "#EF4444") to a SolidColorBrush.
-/// Used for threshold-based dynamic coloring in multicc cards.
+/// Used for the pace tick color on usage bars.
 /// </summary>
 public sealed class HexToBrushConverter : IValueConverter
 {

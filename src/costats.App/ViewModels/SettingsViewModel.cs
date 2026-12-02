@@ -22,7 +22,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ICredentialVault _credentialVault;
     private readonly CopilotUsageFetcher _copilotFetcher;
     private readonly StartupUpdateCoordinator? _updateCoordinator;
-    private readonly IMulticcDiscovery? _multiccDiscovery;
     private const string StartupRegistryKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "costats";
 
@@ -32,8 +31,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         IPulseOrchestrator pulseOrchestrator,
         ICredentialVault credentialVault,
         CopilotUsageFetcher copilotFetcher,
-        StartupUpdateCoordinator? updateCoordinator = null,
-        IMulticcDiscovery? multiccDiscovery = null)
+        StartupUpdateCoordinator? updateCoordinator = null)
     {
         _settingsStore = settingsStore;
         _settings = settings;
@@ -41,16 +39,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         _credentialVault = credentialVault;
         _copilotFetcher = copilotFetcher;
         _updateCoordinator = updateCoordinator;
-        _multiccDiscovery = multiccDiscovery;
 
         refreshMinutes = settings.RefreshMinutes;
         startAtLogin = GetStartupRegistryValue();
-
-        multiccDetected = _multiccDiscovery?.IsDetected ?? false;
-        multiccEnabled = settings.MulticcEnabled;
-        multiccSelectedProfile = settings.MulticcSelectedProfile;
-        multiccProfileNames = _multiccDiscovery?.Profiles.Select(p => p.Name).ToList() ?? [];
-        multiccProfileCount = multiccProfileNames.Count;
 
         copilotEnabled = settings.CopilotEnabled;
         _ = LoadCopilotTokenStatusAsync();
@@ -192,24 +183,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     private string updateStatusText = string.Empty;
 
     [ObservableProperty]
-    private bool multiccDetected;
-
-    [ObservableProperty]
-    private bool multiccEnabled;
-
-    [ObservableProperty]
-    private string? multiccSelectedProfile;
-
-    [ObservableProperty]
-    private IReadOnlyList<string> multiccProfileNames = [];
-
-    [ObservableProperty]
-    private int multiccProfileCount;
-
-    [ObservableProperty]
-    private string multiccRestartMessage = string.Empty;
-
-    [ObservableProperty]
     private bool copilotEnabled;
 
     [ObservableProperty]
@@ -220,8 +193,6 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool isCopilotTokenBusy;
-
-    public bool IsMulticcAllProfiles => MulticcSelectedProfile is null;
 
     public string Version { get; } =
         (Assembly.GetEntryAssembly()?
@@ -264,21 +235,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         _settings.StartAtLogin = value;
         SetStartupRegistryValue(value);
-        _ = SaveSettingsAsync();
-    }
-
-    partial void OnMulticcEnabledChanged(bool value)
-    {
-        _settings.MulticcEnabled = value;
-        MulticcRestartMessage = "Restart required to apply changes.";
-        _ = SaveSettingsAsync();
-    }
-
-    partial void OnMulticcSelectedProfileChanged(string? value)
-    {
-        _settings.MulticcSelectedProfile = value;
-        MulticcRestartMessage = "Restart required to apply changes.";
-        OnPropertyChanged(nameof(IsMulticcAllProfiles));
         _ = SaveSettingsAsync();
     }
 
