@@ -35,8 +35,8 @@ public static class ClaudePlan
 
         return Normalize(seatTier) switch
         {
-            "team_standard" => "Team Standard",
-            "team_tier_1" => "Team Premium",
+            "team_standard" => "Team 标准版",
+            "team_tier_1" => "Team 高级版",
             _ => plan is null ? null : Label(plan.Value, rateLimitTier)
         };
     }

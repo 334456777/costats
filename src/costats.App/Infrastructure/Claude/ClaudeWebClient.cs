@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using costats.Application;
 
 namespace costats.Infrastructure.Claude;
 
@@ -61,7 +62,7 @@ public sealed partial class ClaudeWebClient
 
         var orgsJson = await GetRequiredAsync("/organizations", session, cancellationToken).ConfigureAwait(false);
         var org = SelectOrganization(orgsJson)
-            ?? throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "claude.ai returned no organization for this session.");
+            ?? throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "claude.ai 没有返回此会话所属的组织。");
 
         string usageJson;
         try
@@ -82,7 +83,7 @@ public sealed partial class ClaudeWebClient
         }
         catch (JsonException ex)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "claude.ai usage response was not valid JSON.", ex);
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "claude.ai 返回的用量数据无法解析。", ex);
         }
 
         // Optional enrichments run concurrently and never fail the quota fetch.
@@ -110,7 +111,7 @@ public sealed partial class ClaudeWebClient
         {
             throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.QuotaUnavailable,
-                "Claude reported no usage limits for this account (Free plans have no session or weekly quota).");
+                "Claude 没有为此账号设置用量额度（免费版没有 5 小时和每周额度）。");
         }
 
         if (session.Rotated)
@@ -351,7 +352,7 @@ public sealed partial class ClaudeWebClient
         {
             throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.CloudflareChallenge,
-                "claude.ai returned a Cloudflare challenge on this network. Use the OAuth source, or try another network.");
+                "claude.ai 在当前网络下要求 Cloudflare 人机验证。请把用量来源改为 Claude Code 登录，或换一个网络。");
         }
 
         var status = (int)response.StatusCode;
@@ -359,12 +360,12 @@ public sealed partial class ClaudeWebClient
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new ClaudeFetchException(
                 ClaudeFetchErrorKind.Unauthorized,
-                $"claude.ai rejected the session cookie (HTTP {status}). Paste a fresh sessionKey in Settings → claude.ai session.")
+                $"claude.ai 拒绝了会话 Cookie（HTTP {status}），请在“设置 → claude.ai 会话”中粘贴新的 sessionKey。")
             { HttpStatus = status },
             HttpStatusCode.TooManyRequests => new ClaudeFetchException(
-                ClaudeFetchErrorKind.RateLimited, "claude.ai is rate limiting usage requests.", retryAfter: ClaudeHttp.RetryAfter(response, DateTimeOffset.UtcNow))
+                ClaudeFetchErrorKind.RateLimited, "claude.ai 正在限制用量请求的频率，稍后自动重试。", retryAfter: ClaudeHttp.RetryAfter(response, DateTimeOffset.UtcNow))
             { HttpStatus = status },
-            _ => new ClaudeFetchException(ClaudeFetchErrorKind.Server, $"claude.ai error: HTTP {status}") { HttpStatus = status }
+            _ => new ClaudeFetchException(ClaudeFetchErrorKind.Server, $"claude.ai 返回错误（HTTP {status}）。") { HttpStatus = status }
         };
     }
 
@@ -403,11 +404,11 @@ public sealed partial class ClaudeWebClient
         }
         catch (HttpRequestException ex)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, $"claude.ai network error: {ex.Message}", ex);
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Network("claude.ai", ex), ex);
         }
         catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, "claude.ai request timed out.", ex);
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Timeout("claude.ai"), ex);
         }
 
         if (response.Headers.TryGetValues("Set-Cookie", out var cookies))

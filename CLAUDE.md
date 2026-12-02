@@ -31,8 +31,8 @@ dotnet run --project src\costats.App                                           #
 One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generic host or DI container). Its folders keep the namespaces they had as separate projects:
 
 - `Core/Pulse/`: immutable records.
-  - `ProviderReading` is the Claude result: `UsagePulse`, `IdentityCard`, plus `Health` and `Error`.
-  - `UsagePulse` holds the session and weekly windows, `ExtraLanes` (additional meters), `Details` (label/value rows), a `SpendingBucket`, and a `ConsumptionDigest` (token/cost history).
+  - `ProviderReading` is the Claude result: `UsagePulse`, the plan, the header status line, plus `Health` and `Error`.
+  - `UsagePulse` holds the session and weekly meters and `ExtraLanes` (all `QuotaLane`), `Details` (label/value rows), a `SpendingBucket`, and a `ConsumptionDigest` (token/cost history).
   - Token counters are `long`, and every addition goes through `SaturatingMath`. Real 30-day Claude totals exceed `int.MaxValue` many times over, so keep both rules for any new counters.
 - `Application/`:
   - `PulseOrchestrator` reads `ClaudeSource` on a timer, one read at a time, and raises `Updated` with a `PulseState`.
@@ -41,13 +41,17 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
   - `Claude/` is the Claude provider. Its pieces are described in the next section.
   - `Security/CredentialVault` stores secrets in Windows Credential Manager under `CredentialKeys`.
 - App (project root, `Services/`, `ViewModels/`):
-  - `PulseViewModel` maps each `PulseState` to a `ProviderPulseViewModel`, which the widget (`GlassWidgetWindow.xaml`) binds to. The widget and settings window hide their scrollbars; content scrolls with the mouse wheel. The widget is mouse-only: Tab does not move focus there.
+  - `PulseViewModel` maps each `PulseState` to a new `ProviderPulseViewModel`, which the widget (`GlassWidgetWindow.xaml`) binds to. Session, weekly and extra meters share one `QuotaLaneViewModel` template. The widget and settings window hide their scrollbars; content scrolls with the mouse wheel. The widget is mouse-only: Tab does not move focus there.
   - `HotkeyService` registers `AppSettings.Hotkey` with Win32 `RegisterHotKey`; `TrayHost` owns the tray icon and shows the windows.
   - Usage bars draw a pace tick (where usage would be at an even rate) through the `PaceMarker` attached properties in the bar template.
   - Styling uses WPF's Fluent theme. `Services/ThemeService` sets `Application.ThemeMode` from `AppSettings.Theme` (System, Light or Dark) and gives both borderless windows their DWM backdrop: Acrylic for the widget, Mica for Settings. Shared styles live in `App.xaml`. Colors are `DynamicResource` references to Fluent theme keys (such as `TextFillColorPrimaryBrush` or `SystemFillColorCriticalBrush`), so they follow theme switches. The only fixed colors are the Claude logo and the close button's red hover.
   - `ThemeMode` is marked experimental (`WPF0001`) in .NET 10; `ThemeService` suppresses the warning where it sets it.
 - WPF's implicit usings leave out `System.IO` and `System.Net.Http`; the project adds them as global usings.
-- Logging is Serilog's static `Log`, writing to a daily file.
+- Logging is Serilog's static `Log`, writing to a daily file. Log messages stay in English.
+- **All UI text is Simplified Chinese**, including error messages and tray menu items. Product and plan names (Claude, Claude Code, claude.ai, Pro, Max, Team), model names, `sessionKey`, API and token stay as they are.
+  - Never show an exception's own `Message`: .NET's messages are English. Use `Application/ErrorText` (`Network`, `Timeout`, `Describe`) and log the exception.
+  - Durations, relative times and token counts (万/亿) come from `UsageFormatter`.
+  - `FrameworkElement.Language` is overridden to zh-CN in `App.xaml.cs`, and the fonts pair Segoe UI Variable with Microsoft YaHei UI, so Chinese text uses Chinese glyphs.
 
 ### Claude provider (`src/costats.App/Infrastructure/Claude/`)
 
@@ -85,3 +89,4 @@ Conventions to keep when changing this provider:
 - Settings: `%LOCALAPPDATA%\costats\settings.json`
 - Logs: `%LOCALAPPDATA%\costats\logs\`
 - Caches: `%LOCALAPPDATA%\costats\cache\`
+  - On every start, `Infrastructure/LegacyData` deletes each file in `cache\` that is not listed in `ClaudeSource.CacheFiles`, plus the obsolete `snapshots\` and `updates\` folders. Add any new cache file to `CacheFiles`, or it is deleted on the next start.

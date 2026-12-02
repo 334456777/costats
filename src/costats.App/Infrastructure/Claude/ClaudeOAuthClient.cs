@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using costats.Application;
+using Serilog;
 
 namespace costats.Infrastructure.Claude;
 
@@ -40,14 +42,14 @@ public sealed class ClaudeOAuthClient
         {
             throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.MissingScope,
-                "Claude OAuth token lacks the user:profile scope needed for usage. Sign in with `claude` (a `claude setup-token` token cannot read usage).");
+                "Claude Code 的登录凭据缺少读取用量所需的 user:profile 权限。请运行 claude 重新登录（claude setup-token 生成的令牌无法读取用量）。");
         }
 
         if (BlockedUntil.TryGetValue(credentials.Fingerprint, out var blocked) && blocked > now)
         {
             throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.RateLimited,
-                "Claude OAuth usage endpoint is rate limited. Waiting before retrying.",
+                "Claude 用量接口暂时限流，稍后自动重试。",
                 retryAfter: blocked);
         }
 
@@ -82,10 +84,10 @@ public sealed class ClaudeOAuthClient
                     return Map(ClaudeUsageParser.Parse(body, now), credentials, now);
 
                 case HttpStatusCode.Unauthorized:
-                    throw new ClaudeFetchException(ClaudeFetchErrorKind.Unauthorized, "Claude OAuth token was rejected. Run `claude` to sign in again.");
+                    throw new ClaudeFetchException(ClaudeFetchErrorKind.Unauthorized, "Claude Code 的登录凭据被拒绝，请运行 claude 重新登录。");
 
                 case HttpStatusCode.Forbidden when body.Contains("user:profile", StringComparison.Ordinal):
-                    throw new ClaudeFetchException(ClaudeFetchErrorKind.MissingScope, "Claude OAuth token lacks the user:profile scope. Run `claude` to sign in again.");
+                    throw new ClaudeFetchException(ClaudeFetchErrorKind.MissingScope, "Claude Code 的登录凭据缺少 user:profile 权限，请运行 claude 重新登录。");
 
                 case HttpStatusCode.TooManyRequests:
                     var until = ClaudeHttp.RetryAfter(final, now) ?? now + DefaultRateLimitBackoff;
@@ -93,18 +95,17 @@ public sealed class ClaudeOAuthClient
                     BlockedUntil[credentials.Fingerprint] = until;
                     throw new ClaudeFetchException(
                         ClaudeFetchErrorKind.RateLimited,
-                        "Claude OAuth usage endpoint is rate limited by Anthropic. It will retry automatically.",
+                        "Claude 用量接口被 Anthropic 限流，稍后自动重试。",
                         retryAfter: until);
 
                 default:
-                    throw new ClaudeFetchException(
-                        ClaudeFetchErrorKind.Server,
-                        $"Claude OAuth error: HTTP {(int)final.StatusCode} {ClaudeHttp.Shorten(body)}".Trim());
+                    Log.Warning("Claude OAuth usage HTTP {Status}: {Body}", (int)final.StatusCode, ClaudeHttp.Shorten(body));
+                    throw new ClaudeFetchException(ClaudeFetchErrorKind.Server, $"Claude 用量接口返回错误（HTTP {(int)final.StatusCode}）。");
             }
         }
         catch (JsonException ex)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "Claude OAuth usage response was not valid JSON.", ex);
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "Claude 用量接口返回的数据无法解析。", ex);
         }
         finally
         {
@@ -164,11 +165,11 @@ public sealed class ClaudeOAuthClient
         }
         catch (HttpRequestException ex)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, $"Claude OAuth network error: {ex.Message}", ex);
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Network("Claude 用量接口", ex), ex);
         }
         catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, "Claude OAuth request timed out.", ex);
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Timeout("Claude 用量接口"), ex);
         }
     }
 
@@ -188,7 +189,7 @@ public sealed class ClaudeOAuthClient
         {
             throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.QuotaUnavailable,
-                "Claude reported no usage limits for this account (Free plans have no session or weekly quota).");
+                "Claude 没有为此账号设置用量额度（免费版没有 5 小时和每周额度）。");
         }
 
         return new ClaudeUsageSnapshot

@@ -1,25 +1,13 @@
 namespace costats.Core.Pulse;
 
+/// <summary>
+/// Usage for the widget: the 5-hour session and weekly meters, further meters (model-scoped
+/// weekly limits, Daily Routines, a monthly spend cap), spend, token/cost history and detail rows.
+/// </summary>
 public sealed record UsagePulse(
-    string ProviderId,
-    DateTimeOffset CapturedAt,
-    long? SessionUsed,
-    long? SessionLimit,
-    long? WeekUsed,
-    long? WeekLimit,
+    QuotaLane? Session,
+    QuotaLane? Week,
+    IReadOnlyList<QuotaLane> ExtraLanes,
     MonetaryBucket? SpendingBucket,
     ConsumptionDigest? Consumption,
-    QuotaWindow? SessionWindow,
-    QuotaWindow? WeekWindow,
-    IReadOnlyList<QuotaLane>? ExtraLanes = null,
-    IReadOnlyList<DetailRow>? Details = null)
-{
-    /// <summary>
-    /// Precise session utilization (0-100) when the source reports percentages.
-    /// Preferred over the rounded <see cref="SessionUsed"/>/<see cref="SessionLimit"/> pair.
-    /// </summary>
-    public double? SessionPercent { get; init; }
-
-    /// <summary>Precise weekly utilization (0-100) when the source reports percentages.</summary>
-    public double? WeekPercent { get; init; }
-}
+    IReadOnlyList<DetailRow> Details);

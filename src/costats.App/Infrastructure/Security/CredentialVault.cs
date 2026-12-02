@@ -30,7 +30,7 @@ public sealed class CredentialVault
     {
         if (string.IsNullOrWhiteSpace(key))
         {
-            throw new ArgumentException("Key is required.", nameof(key));
+            throw new ArgumentException("必须提供凭据名称。", nameof(key));
         }
 
         return $"{TargetPrefix}{key.Trim()}";

@@ -2,7 +2,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using costats.Application.Pulse;
 using costats.Core.Pulse;
-using costats.Infrastructure.Claude;
 
 namespace costats.App.ViewModels;
 
@@ -36,7 +35,7 @@ public sealed partial class PulseViewModel : ObservableObject, IDisposable
             IsRefreshing = state.IsRefreshing;
             if (state.Reading is { } reading)
             {
-                Claude = ProviderPulseViewModel.FromReading(reading, ClaudeSource.ProviderId, ClaudeSource.DisplayName);
+                Claude = ProviderPulseViewModel.FromReading(reading);
             }
         });
     }

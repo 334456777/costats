@@ -1,24 +1,35 @@
-using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using costats.App.Services;
+using costats.Application;
 using costats.Application.Pulse;
 using costats.Application.Security;
+using costats.Application.Settings;
+using costats.Infrastructure.Claude;
 using costats.Infrastructure.Security;
 using costats.Infrastructure.Settings;
-using costats.Application.Settings;
 using Microsoft.Win32;
+using Serilog;
 
 namespace costats.App.ViewModels;
 
+/// <summary>A dropdown choice: the value saved in settings.json and its Chinese label.</summary>
+public sealed record SettingOption<T>(T Value, string Label)
+{
+    public override string ToString() => Label;
+}
+
 public sealed partial class SettingsViewModel : ObservableObject
 {
+    private const string StartupRegistryKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    private const string AppName = "costats";
+    private const string SessionLabel = "claude.ai 会话";
+    private const string AdminKeyLabel = "管理 API 密钥";
+
     private readonly JsonSettingsStore _settingsStore;
     private readonly AppSettings _settings;
     private readonly PulseOrchestrator _pulseOrchestrator;
     private readonly CredentialVault _credentialVault;
     private readonly ThemeService _theme;
-    private const string StartupRegistryKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-    private const string AppName = "costats";
 
     public SettingsViewModel(
         JsonSettingsStore settingsStore,
@@ -33,11 +44,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         _credentialVault = credentialVault;
         _theme = theme;
 
-        selectedTheme = Themes.FirstOrDefault(t => t.Equals(settings.Theme, StringComparison.OrdinalIgnoreCase)) ?? "System";
-        refreshMinutes = settings.RefreshMinutes;
+        selectedTheme = Find(Themes, settings.Theme);
+        selectedUsageSource = Find(UsageSources, settings.ClaudeUsageSource);
+        selectedRefreshOption = RefreshOptions.FirstOrDefault(o => o.Value == settings.RefreshMinutes) ?? RefreshOptions[3];
         startAtLogin = GetStartupRegistryValue();
-
-        claudeUsageSource = ClaudeUsageSources.FirstOrDefault(s => s.Equals(settings.ClaudeUsageSource, StringComparison.OrdinalIgnoreCase)) ?? "Auto";
         claudeCliFallbackEnabled = settings.ClaudeCliFallbackEnabled;
         claudeShowCredits = settings.ClaudeShowCredits;
         claudeShowResetCredits = settings.ClaudeShowResetCredits;
@@ -48,22 +58,36 @@ public sealed partial class SettingsViewModel : ObservableObject
         _ = LoadClaudeSecretStatusAsync();
     }
 
-    public static IReadOnlyList<string> ClaudeUsageSources { get; } = ["Auto", "OAuth", "CLI", "Web"];
+    public static IReadOnlyList<SettingOption<string>> Themes { get; } =
+    [
+        new("System", "跟随系统"),
+        new("Light", "浅色"),
+        new("Dark", "深色")
+    ];
 
-    public static IReadOnlyList<string> Themes => ThemeService.Choices;
+    /// <summary>Auto tries the Claude Code login (OAuth), then <c>claude /usage</c>, then the claude.ai cookie.</summary>
+    public static IReadOnlyList<SettingOption<string>> UsageSources { get; } =
+    [
+        new("Auto", "自动"),
+        new("OAuth", ClaudeReadingBuilder.SourceLabel(ClaudeDataSource.OAuth)),
+        new("CLI", ClaudeReadingBuilder.SourceLabel(ClaudeDataSource.Cli)),
+        new("Web", ClaudeReadingBuilder.SourceLabel(ClaudeDataSource.Web))
+    ];
+
+    public static IReadOnlyList<SettingOption<int>> RefreshOptions { get; } =
+        [.. new[] { 1, 2, 3, 5, 10, 15 }.Select(m => new SettingOption<int>(m, $"{m} 分钟"))];
 
     [ObservableProperty]
-    private string selectedTheme;
-
-    partial void OnSelectedThemeChanged(string value)
-    {
-        _settings.Theme = value;
-        _theme.Apply(value);
-        _ = SaveSettingsAsync();
-    }
+    private SettingOption<string> selectedTheme;
 
     [ObservableProperty]
-    private string claudeUsageSource;
+    private SettingOption<string> selectedUsageSource;
+
+    [ObservableProperty]
+    private SettingOption<int> selectedRefreshOption;
+
+    [ObservableProperty]
+    private bool startAtLogin;
 
     [ObservableProperty]
     private bool claudeCliFallbackEnabled;
@@ -92,7 +116,28 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string claudeAdminKeyStatus = string.Empty;
 
-    partial void OnClaudeUsageSourceChanged(string value) => ApplyClaudeSetting(s => s.ClaudeUsageSource = value);
+    partial void OnSelectedThemeChanged(SettingOption<string> value)
+    {
+        _settings.Theme = value.Value;
+        _theme.Apply(value.Value);
+        Save();
+    }
+
+    partial void OnSelectedRefreshOptionChanged(SettingOption<int> value)
+    {
+        _settings.RefreshMinutes = value.Value;
+        _pulseOrchestrator.UpdateRefreshInterval(TimeSpan.FromMinutes(value.Value));
+        Save();
+    }
+
+    partial void OnStartAtLoginChanged(bool value)
+    {
+        _settings.StartAtLogin = value;
+        SetStartupRegistryValue(value);
+        Save();
+    }
+
+    partial void OnSelectedUsageSourceChanged(SettingOption<string> value) => ApplyClaudeSetting(s => s.ClaudeUsageSource = value.Value);
 
     partial void OnClaudeCliFallbackEnabledChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeCliFallbackEnabled = value);
 
@@ -108,24 +153,17 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnClaudeWorkspaceSpendEnabledChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeWorkspaceSpendEnabled = value);
 
-    private void ApplyClaudeSetting(Action<AppSettings> apply)
-    {
-        apply(_settings);
-        _ = SaveSettingsAsync();
-        _ = _pulseOrchestrator.RefreshAsync(showProgress: false);
-    }
-
     /// <summary>Saves (or clears, when empty) the claude.ai sessionKey used by the Web source.</summary>
     public async Task SaveClaudeSessionKeyAsync(string input)
     {
         var trimmed = input.Trim();
-        if (trimmed.Length > 0 && Infrastructure.Claude.ClaudeWebClient.ExtractSessionKey(trimmed) is null)
+        if (trimmed.Length > 0 && ClaudeWebClient.ExtractSessionKey(trimmed) is null)
         {
-            ClaudeSessionKeyStatus = "Paste the sessionKey value (sk-ant-…) or a Cookie header that contains it.";
+            ClaudeSessionKeyStatus = "请粘贴 sessionKey 的值（sk-ant-…），或包含它的 Cookie 请求头。";
             return;
         }
 
-        await SaveClaudeSecretAsync(CredentialKeys.ClaudeWebSessionKey, trimmed, s => ClaudeSessionKeyStatus = s, "claude.ai session");
+        await SaveClaudeSecretAsync(CredentialKeys.ClaudeWebSessionKey, trimmed, s => ClaudeSessionKeyStatus = s, SessionLabel);
     }
 
     /// <summary>Saves (or clears, when empty) the Anthropic Admin API key.</summary>
@@ -134,11 +172,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         var trimmed = input.Trim();
         if (trimmed.Length > 0 && !trimmed.StartsWith("sk-ant-admin", StringComparison.Ordinal))
         {
-            ClaudeAdminKeyStatus = "Admin API keys start with sk-ant-admin.";
+            ClaudeAdminKeyStatus = "管理 API 密钥应以 sk-ant-admin 开头。";
             return;
         }
 
-        await SaveClaudeSecretAsync(CredentialKeys.ClaudeAdminKey, trimmed, s => ClaudeAdminKeyStatus = s, "Admin API key");
+        await SaveClaudeSecretAsync(CredentialKeys.ClaudeAdminKey, trimmed, s => ClaudeAdminKeyStatus = s, AdminKeyLabel);
+    }
+
+    private void ApplyClaudeSetting(Action<AppSettings> apply)
+    {
+        apply(_settings);
+        Save();
+        _ = _pulseOrchestrator.RefreshAsync(showProgress: false);
     }
 
     private async Task SaveClaudeSecretAsync(string key, string value, Action<string> setStatus, string label)
@@ -146,13 +191,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         try
         {
             await _credentialVault.SaveAsync(key, value, CancellationToken.None);
-            setStatus(value.Length == 0 ? $"{label} cleared." : $"{label} saved to Windows Credential Manager.");
+            setStatus(value.Length == 0 ? $"{label}已清除。" : $"{label}已保存到 Windows 凭据管理器。");
             _ = _pulseOrchestrator.RefreshAsync(showProgress: false);
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"Claude secret save failed: {ex.Message}");
-            setStatus($"Could not save {label}.");
+            Log.Warning(ex, "Saving {Label} failed", key);
+            setStatus($"无法保存 {label}：{ErrorText.Describe(ex)}");
         }
     }
 
@@ -161,66 +206,24 @@ public sealed partial class SettingsViewModel : ObservableObject
         try
         {
             var session = await _credentialVault.LoadAsync(CredentialKeys.ClaudeWebSessionKey, CancellationToken.None);
-            ClaudeSessionKeyStatus = string.IsNullOrWhiteSpace(session) ? "No claude.ai session saved." : "claude.ai session saved.";
+            ClaudeSessionKeyStatus = string.IsNullOrWhiteSpace(session) ? $"尚未保存 {SessionLabel}。" : $"已保存 {SessionLabel}。";
             var admin = await _credentialVault.LoadAsync(CredentialKeys.ClaudeAdminKey, CancellationToken.None);
-            ClaudeAdminKeyStatus = string.IsNullOrWhiteSpace(admin)
-                ? (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_ADMIN_KEY")) ? "No Admin API key saved." : "Using ANTHROPIC_ADMIN_KEY.")
-                : "Admin API key saved.";
+            ClaudeAdminKeyStatus = !string.IsNullOrWhiteSpace(admin) ? $"已保存{AdminKeyLabel}。"
+                : string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_ADMIN_KEY")) ? $"尚未保存{AdminKeyLabel}。"
+                : "正在使用环境变量 ANTHROPIC_ADMIN_KEY。";
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"Claude secret status failed: {ex.Message}");
+            Log.Warning(ex, "Reading saved Claude secrets failed");
         }
     }
 
-    [ObservableProperty]
-    private int refreshMinutes;
+    private void Save() => _ = _settingsStore.SaveAsync(_settings, CancellationToken.None).ContinueWith(
+        t => Log.Warning(t.Exception!.GetBaseException(), "Saving settings failed"),
+        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
 
-    [ObservableProperty]
-    private bool startAtLogin;
-
-    public static IReadOnlyList<RefreshOption> RefreshOptions { get; } = new[]
-    {
-        new RefreshOption(1, "1 minute"),
-        new RefreshOption(2, "2 minutes"),
-        new RefreshOption(3, "3 minutes"),
-        new RefreshOption(5, "5 minutes"),
-        new RefreshOption(10, "10 minutes"),
-        new RefreshOption(15, "15 minutes"),
-    };
-
-    public RefreshOption SelectedRefreshOption
-    {
-        get => RefreshOptions.FirstOrDefault(o => o.Minutes == RefreshMinutes) ?? RefreshOptions[3];
-        set
-        {
-            if (value is not null && RefreshMinutes != value.Minutes)
-            {
-                RefreshMinutes = value.Minutes;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    partial void OnRefreshMinutesChanged(int value)
-    {
-        _settings.RefreshMinutes = value;
-        _pulseOrchestrator.UpdateRefreshInterval(TimeSpan.FromMinutes(value));
-        _ = SaveSettingsAsync();
-        OnPropertyChanged(nameof(SelectedRefreshOption));
-    }
-
-    partial void OnStartAtLoginChanged(bool value)
-    {
-        _settings.StartAtLogin = value;
-        SetStartupRegistryValue(value);
-        _ = SaveSettingsAsync();
-    }
-
-    private async Task SaveSettingsAsync()
-    {
-        await _settingsStore.SaveAsync(_settings, CancellationToken.None);
-    }
+    private static SettingOption<string> Find(IReadOnlyList<SettingOption<string>> options, string? value)
+        => options.FirstOrDefault(o => o.Value.Equals(value, StringComparison.OrdinalIgnoreCase)) ?? options[0];
 
     private static bool GetStartupRegistryValue()
     {
@@ -229,8 +232,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             using var key = Registry.CurrentUser.OpenSubKey(StartupRegistryKey, false);
             return key?.GetValue(AppName) is not null;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Warning(ex, "Reading the startup registry value failed");
             return false;
         }
     }
@@ -242,27 +246,18 @@ public sealed partial class SettingsViewModel : ObservableObject
             using var key = Registry.CurrentUser.OpenSubKey(StartupRegistryKey, true);
             if (key is null) return;
 
-            if (enable)
-            {
-                var exePath = Environment.ProcessPath;
-                if (!string.IsNullOrEmpty(exePath))
-                {
-                    key.SetValue(AppName, $"\"{exePath}\"");
-                }
-            }
-            else
+            if (!enable)
             {
                 key.DeleteValue(AppName, false);
             }
+            else if (Environment.ProcessPath is { Length: > 0 } exePath)
+            {
+                key.SetValue(AppName, $"\"{exePath}\"");
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            // Silently ignore registry errors
+            Log.Warning(ex, "Writing the startup registry value failed");
         }
     }
-}
-
-public sealed record RefreshOption(int Minutes, string Label)
-{
-    public override string ToString() => Label;
 }

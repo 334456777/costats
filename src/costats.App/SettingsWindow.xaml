@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:costats.App"
-        Title="Settings"
+        Title="设置"
         Width="420"
         SizeToContent="Height"
         MaxHeight="760"
@@ -30,7 +30,7 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="RowComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="Width" Value="140" />
+            <Setter Property="Width" Value="160" />
             <Setter Property="DockPanel.Dock" Value="Right" />
         </Style>
         <!-- Status line under a credential field (saved, cleared, invalid) -->
@@ -47,7 +47,7 @@
 
         <!-- Title bar -->
         <DockPanel Margin="16,0,0,0" Height="40">
-            <Button DockPanel.Dock="Right" Content="&#xE8BB;" ToolTip="Close" Click="OnCloseClick"
+            <Button DockPanel.Dock="Right" Content="&#xE8BB;" ToolTip="关闭" Click="OnCloseClick"
                     Width="46" Height="40" FontSize="10">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
@@ -73,91 +73,91 @@
                     </Style>
                 </Button.Style>
             </Button>
-            <TextBlock Text="Settings" FontSize="12" VerticalAlignment="Center" />
+            <TextBlock Text="设置" FontSize="12" VerticalAlignment="Center" />
         </DockPanel>
 
         <!-- Content scrolls with the mouse wheel when taller than MaxHeight; the scrollbar stays hidden -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="16,0,16,16">
 
-                <TextBlock Text="General" Style="{StaticResource SectionHeaderText}" Margin="4,4,0,8" />
+                <TextBlock Text="常规" Style="{StaticResource SectionHeaderText}" Margin="4,4,0,8" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <DockPanel>
                             <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" Style="{StaticResource RowComboBox}" />
-                            <TextBlock Text="Theme" Style="{StaticResource RowLabel}" />
+                            <TextBlock Text="主题" Style="{StaticResource RowLabel}" />
                         </DockPanel>
                         <Border Style="{StaticResource CardDivider}" />
                         <DockPanel>
                             <ComboBox ItemsSource="{Binding RefreshOptions}" SelectedItem="{Binding SelectedRefreshOption}" Style="{StaticResource RowComboBox}" />
-                            <TextBlock Text="Refresh interval" Style="{StaticResource RowLabel}" />
+                            <TextBlock Text="刷新间隔" Style="{StaticResource RowLabel}" />
                         </DockPanel>
                         <Border Style="{StaticResource CardDivider}" />
-                        <CheckBox Content="Start at login" IsChecked="{Binding StartAtLogin}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="开机时启动" IsChecked="{Binding StartAtLogin}" Style="{StaticResource ToggleSwitch}" />
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="Usage source" Style="{StaticResource SectionHeaderText}" />
+                <TextBlock Text="用量来源" Style="{StaticResource SectionHeaderText}" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <!-- Auto tries Claude Code's OAuth login, then `claude /usage`, then the claude.ai session cookie. -->
                         <DockPanel>
-                            <ComboBox ItemsSource="{Binding ClaudeUsageSources}" SelectedItem="{Binding ClaudeUsageSource}" Style="{StaticResource RowComboBox}" />
-                            <TextBlock Text="Source" Style="{StaticResource RowLabel}" />
+                            <ComboBox ItemsSource="{Binding UsageSources}" SelectedItem="{Binding SelectedUsageSource}" Style="{StaticResource RowComboBox}" />
+                            <TextBlock Text="来源" Style="{StaticResource RowLabel}" />
                         </DockPanel>
                         <Border Style="{StaticResource CardDivider}" />
                         <!-- The CLI is the fallback source and refreshes an expired OAuth login; it runs in an
                              isolated probe folder and deletes the transcript it leaves there. -->
-                        <CheckBox Content="Allow running the Claude CLI" IsChecked="{Binding ClaudeCliFallbackEnabled}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="允许运行 Claude 命令行" IsChecked="{Binding ClaudeCliFallbackEnabled}" Style="{StaticResource ToggleSwitch}" />
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="Show in widget" Style="{StaticResource SectionHeaderText}" />
+                <TextBlock Text="小组件显示内容" Style="{StaticResource SectionHeaderText}" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <CheckBox Content="Model limits and Daily Routines" IsChecked="{Binding ClaudeShowModelWindows}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="模型额度和每日例程" IsChecked="{Binding ClaudeShowModelWindows}" Style="{StaticResource ToggleSwitch}" />
                         <Border Style="{StaticResource CardDivider}" />
-                        <CheckBox Content="Extra usage and credits" IsChecked="{Binding ClaudeShowCredits}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="超额用量和余额" IsChecked="{Binding ClaudeShowCredits}" Style="{StaticResource ToggleSwitch}" />
                         <Border Style="{StaticResource CardDivider}" />
-                        <CheckBox Content="Limit Reset Credits" IsChecked="{Binding ClaudeShowResetCredits}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="免费重置额度" IsChecked="{Binding ClaudeShowResetCredits}" Style="{StaticResource ToggleSwitch}" />
                         <Border Style="{StaticResource CardDivider}" />
-                        <CheckBox Content="status.claude.com incidents" IsChecked="{Binding ClaudeStatusPageEnabled}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="Claude 服务故障" IsChecked="{Binding ClaudeStatusPageEnabled}" Style="{StaticResource ToggleSwitch}" />
                     </StackPanel>
                 </Border>
 
                 <!-- The Web source reads the sessionKey cookie; plan renewal dates come from the same session. -->
-                <TextBlock Text="claude.ai session" Style="{StaticResource SectionHeaderText}" />
+                <TextBlock Text="claude.ai 会话" Style="{StaticResource SectionHeaderText}" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Text="sessionKey cookie" Style="{StaticResource BodyText}" Margin="0,0,0,8" />
+                        <TextBlock Text="sessionKey（Cookie 值）" Style="{StaticResource BodyText}" Margin="0,0,0,8" />
                         <DockPanel>
-                            <Button Content="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnClearClaudeSessionKeyClick" />
-                            <Button Content="Save" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnSaveClaudeSessionKeyClick"
+                            <Button Content="清除" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnClearClaudeSessionKeyClick" />
+                            <Button Content="保存" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnSaveClaudeSessionKeyClick"
                                     Style="{DynamicResource AccentButtonStyle}" />
                             <PasswordBox x:Name="ClaudeSessionKeyBox" VerticalContentAlignment="Center" />
                         </DockPanel>
                         <TextBlock Text="{Binding ClaudeSessionKeyStatus}" Style="{StaticResource StatusText}"
                                    Visibility="{Binding ClaudeSessionKeyStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
                         <Border Style="{StaticResource CardDivider}" />
-                        <CheckBox Content="Plan renewal and expiry" IsChecked="{Binding ClaudeShowSubscriptionDates}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="套餐续订和到期时间" IsChecked="{Binding ClaudeShowSubscriptionDates}" Style="{StaticResource ToggleSwitch}" />
                     </StackPanel>
                 </Border>
 
                 <!-- Organization spend from the Admin API (sk-ant-admin… keys, or ANTHROPIC_ADMIN_KEY). -->
-                <TextBlock Text="Admin API" Style="{StaticResource SectionHeaderText}" />
+                <TextBlock Text="管理 API" Style="{StaticResource SectionHeaderText}" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <TextBlock Text="Admin API key" Style="{StaticResource BodyText}" Margin="0,0,0,8" />
+                        <TextBlock Text="管理 API 密钥" Style="{StaticResource BodyText}" Margin="0,0,0,8" />
                         <DockPanel>
-                            <Button Content="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnClearClaudeAdminKeyClick" />
-                            <Button Content="Save" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnSaveClaudeAdminKeyClick"
+                            <Button Content="清除" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnClearClaudeAdminKeyClick" />
+                            <Button Content="保存" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnSaveClaudeAdminKeyClick"
                                     Style="{DynamicResource AccentButtonStyle}" />
                             <PasswordBox x:Name="ClaudeAdminKeyBox" VerticalContentAlignment="Center" />
                         </DockPanel>
                         <TextBlock Text="{Binding ClaudeAdminKeyStatus}" Style="{StaticResource StatusText}"
                                    Visibility="{Binding ClaudeAdminKeyStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
                         <Border Style="{StaticResource CardDivider}" />
-                        <CheckBox Content="Spend by workspace" IsChecked="{Binding ClaudeWorkspaceSpendEnabled}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="按工作区显示支出" IsChecked="{Binding ClaudeWorkspaceSpendEnabled}" Style="{StaticResource ToggleSwitch}" />
                     </StackPanel>
                 </Border>
 

@@ -489,7 +489,7 @@ public sealed class ClaudeCostScanner
 
     private static string ProjectName(string? cwd)
     {
-        if (string.IsNullOrWhiteSpace(cwd)) return "Unknown project";
+        if (string.IsNullOrWhiteSpace(cwd)) return "未知项目";
         var trimmed = cwd.TrimEnd('\\', '/');
         var name = Path.GetFileName(trimmed);
         return string.IsNullOrEmpty(name) ? trimmed : name;

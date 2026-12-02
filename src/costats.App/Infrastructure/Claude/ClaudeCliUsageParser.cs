@@ -69,11 +69,11 @@ public static partial class ClaudeCliUsageParser
             }
             else if (scopeSlug is "sonnet" or "sonnet-only")
             {
-                modelWeekly ??= new ClaudeNamedWindow("claude-weekly-sonnet", "Sonnet only", window);
+                modelWeekly ??= new ClaudeNamedWindow("claude-weekly-sonnet", "仅 Sonnet", window);
             }
             else if (scopeSlug is "opus" or "opus-only")
             {
-                modelWeekly ??= new ClaudeNamedWindow("claude-weekly-opus", "Opus only", window);
+                modelWeekly ??= new ClaudeNamedWindow("claude-weekly-opus", "仅 Opus", window);
             }
             else
             {
@@ -81,7 +81,7 @@ public static partial class ClaudeCliUsageParser
                 var id = $"claude-weekly-scoped-{ClaudeUsageParser.Slug(name)}";
                 if (seen.Add(id))
                 {
-                    extra.Add(new ClaudeNamedWindow(id, $"{name} only", window));
+                    extra.Add(new ClaudeNamedWindow(id, $"仅 {name}", window));
                 }
             }
         }
@@ -92,10 +92,10 @@ public static partial class ClaudeCliUsageParser
             {
                 throw new ClaudeFetchException(
                     ClaudeFetchErrorKind.QuotaUnavailable,
-                    "Claude Code reports no session or weekly quota for this account (API or organization-managed billing).");
+                    "Claude Code 显示此账号没有 5 小时和每周额度（按 API 计费，或由组织统一管理计费）。");
             }
 
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.CliFailed, "Could not find usage limits in `claude /usage` output.");
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.CliFailed, "在 claude /usage 的输出里找不到用量额度。");
         }
 
         return new ClaudeUsageSnapshot
@@ -106,7 +106,7 @@ public static partial class ClaudeCliUsageParser
             Weekly = weekly,
             ModelWeekly = modelWeekly,
             ExtraWindows = extra,
-            Notice = clean.Contains(ModelBreakdownUnavailable, StringComparison.OrdinalIgnoreCase) ? ModelBreakdownUnavailable : null
+            Notice = clean.Contains(ModelBreakdownUnavailable, StringComparison.OrdinalIgnoreCase) ? "暂无按模型细分的额度" : null
         };
     }
 
@@ -237,7 +237,7 @@ public static partial class ClaudeCliUsageParser
 
         if (used is null) return null;
         var resetsAt = ParseResetDate(reset, now, zone);
-        return new ClaudeRateWindow(used.Value, resetsAt, reset is null ? null : $"Resets {reset}");
+        return new ClaudeRateWindow(used.Value, resetsAt, reset is null ? null : $"重置时间：{reset}");
     }
 
     private static string AfterLabel(string line)
@@ -253,12 +253,20 @@ public static partial class ClaudeCliUsageParser
     {
         foreach (var line in lines)
         {
-            if (line.Contains("Failed to load usage data", StringComparison.OrdinalIgnoreCase)
-                || line.Contains("OAuth token has expired", StringComparison.OrdinalIgnoreCase)
-                || line.Contains("Please run /login", StringComparison.OrdinalIgnoreCase)
-                || line.StartsWith("Invalid API key", StringComparison.OrdinalIgnoreCase))
+            if (line.Contains("OAuth token has expired", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("Please run /login", StringComparison.OrdinalIgnoreCase))
             {
-                return $"Claude CLI: {line}";
+                return "Claude Code 登录已过期，请运行 claude 并执行 /login 重新登录。";
+            }
+
+            if (line.StartsWith("Invalid API key", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Claude Code 使用的 API 密钥无效。";
+            }
+
+            if (line.Contains("Failed to load usage data", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Claude 命令行无法加载用量数据。";
             }
         }
 
