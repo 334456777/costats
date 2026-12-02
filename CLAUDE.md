@@ -55,11 +55,12 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
 - **All UI text is Simplified Chinese**, including error messages and tray menu items. Product and plan names (Claude, Claude Code, claude.ai, Pro, Max, Team), model names, `sessionKey`, API and token stay as they are.
   - Never show an exception's own `Message`: .NET's messages are English. Use `Application/ErrorText` (`Network`, `Timeout`, `Describe`) and log the exception.
   - Durations, relative times and token counts (万/亿) come from `UsageFormatter`.
+  - Money is formatted only through the reading's `MoneyFormat` (`ProviderReading.Money`), never `UsageFormatter.FormatCurrency` directly. `AppSettings.DisplayCurrency` is "USD" or "JPY": with yen, USD amounts are converted at the ECB rate and shown in whole yen ("¥19,263"); amounts the API reports in another currency are shown as reported. Without a rate, dollars stay dollars.
   - `FrameworkElement.Language` is overridden to zh-CN in `App.xaml.cs`, and the fonts pair Segoe UI Variable with Microsoft YaHei UI, so Chinese text uses Chinese glyphs.
 
 ### Claude provider (`src/costats.App/Infrastructure/Claude/`)
 
-`ClaudeSource` runs four tasks in parallel on every refresh. `ClaudeReadingBuilder` then maps the results into one `ProviderReading`. The builder is a pure function, so unit tests target it directly.
+`ClaudeSource` runs five tasks in parallel on every refresh. `ClaudeReadingBuilder` then maps the results into one `ProviderReading`. The builder is a pure function, so unit tests target it directly.
 
 1. **Quota.** Depends on `AppSettings.ClaudeUsageSource`.
    - `Auto` tries OAuth → CLI → Web.
@@ -75,7 +76,7 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
    - The OAuth and Web responses share a JSON shape, parsed by `ClaudeUsageParser`. The CLI text is parsed by `ClaudeCliUsageParser`.
    - Failures are thrown as `ClaudeFetchException` with a `ClaudeFetchErrorKind`.
    - Requests go through `ClaudeHttp.SendAsync`, which turns network errors and timeouts into `ClaudeFetchException` with a Chinese message.
-   - JSON fields are read with `JsonElementExtensions` (`GetStringOrNull`, `GetTrimmedString`, `GetTokenCount`): a missing field or one of another kind yields null or 0 instead of throwing.
+   - JSON fields are read with `Infrastructure/JsonElementExtensions` (`GetStringOrNull`, `GetTrimmedString`, `GetTokenCount`): a missing field or one of another kind yields null or 0 instead of throwing.
 2. **Local cost.**
    - `ClaudeCostScanner` incrementally scans `projects/**/*.jsonl`. Its roots come from `ClaudeConfigPaths.ProjectRoots`.
    - Per-file byte offsets are cached in `%LOCALAPPDATA%\costats\cache\claude-cost-*.json`.
@@ -83,6 +84,7 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
    - Cost is computed per request at report time by `ClaudePricing`, so price changes apply without rescanning.
 3. **Admin API.** `ClaudeAdminApiClient` reads organization spend. It runs only when a key is saved or `ANTHROPIC_ADMIN_KEY` is set.
 4. **Status page.** `ClaudeStatusPageClient` polls status.claude.com, with a 5-minute cache.
+5. **Exchange rate.** Only while yen is the display currency, `Infrastructure/Currency/ExchangeRateClient` reads the ECB's USD→JPY reference rate from the Frankfurter API (`api.frankfurter.dev`, no key). A rate is reused for 12 hours, saved to `%LOCALAPPDATA%\costats\cache\exchange-rate-usd-jpy.json`, and used for up to 14 days when requests fail. The settings window shows the rate and its date.
 
 Conventions to keep when changing this provider:
 - **Never invent values.** Missing fields stay null. Unknown plans have no label; there is no default "Max". Unknown models stay unpriced and are reported as such.

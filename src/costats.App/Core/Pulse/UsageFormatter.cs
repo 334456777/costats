@@ -58,6 +58,13 @@ public static class UsageFormatter
     /// <summary>A USD amount like "$0.04" or "$1,254.24".</summary>
     public static string FormatCurrency(decimal amount) => amount.ToString("C2", Us);
 
+    /// <summary>A yen amount in whole yen, like "¥6" or "¥200,516" (yen has no minor unit).</summary>
+    public static string FormatYen(decimal amount)
+        => "¥" + Math.Round(amount, MidpointRounding.AwayFromZero).ToString("N0", Us);
+
+    /// <summary>An amount with two decimals and thousands separators, like "1,254.24".</summary>
+    public static string FormatAmount(decimal amount) => amount.ToString("N2", Us);
+
     /// <summary>A token count like "9876", "1.5万" or "21.8亿".</summary>
     public static string FormatTokenCount(long tokens) => tokens switch
     {
@@ -79,4 +86,7 @@ public static class UsageFormatter
     /// <summary>A local date like "2026年12月5日", with "14:30" appended when <paramref name="withTime"/> is set.</summary>
     public static string FormatDate(DateTimeOffset value, bool withTime)
         => value.ToString(withTime ? "yyyy年M月d日 HH:mm" : "yyyy年M月d日", CultureInfo.InvariantCulture);
+
+    /// <summary>A calendar date like "2026年12月1日".</summary>
+    public static string FormatDate(DateOnly value) => value.ToString("yyyy年M月d日", CultureInfo.InvariantCulture);
 }

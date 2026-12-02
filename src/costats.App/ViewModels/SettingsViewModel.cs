@@ -4,6 +4,7 @@ using costats.Application;
 using costats.Application.Pulse;
 using costats.Application.Security;
 using costats.Application.Settings;
+using costats.Core.Pulse;
 using costats.Infrastructure.Claude;
 using costats.Infrastructure.Security;
 using costats.Infrastructure.Settings;
@@ -46,6 +47,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         _theme = theme;
 
         selectedTheme = Find(Themes, settings.Theme);
+        selectedCurrency = Find(Currencies, settings.DisplayCurrency);
+        exchangeRateStatus = new MoneyFormat(MoneyFormat.NormalizeCurrency(settings.DisplayCurrency), null).RateNote ?? string.Empty;
         selectedUsageSource = Find(UsageSources, settings.ClaudeUsageSource);
         selectedRefreshOption = RefreshOptions.FirstOrDefault(o => o.Value == settings.RefreshMinutes)
             ?? RefreshOptions.First(o => o.Value == DefaultRefreshMinutes);
@@ -59,6 +62,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         claudeStatusPageEnabled = settings.ClaudeStatusPageEnabled;
         claudeWorkspaceSpendEnabled = settings.ClaudeWorkspaceSpendEnabled;
         LoadClaudeSecretStatusAsync().Forget("Reading saved secrets");
+        _pulseOrchestrator.Updated += OnPulseUpdated;
     }
 
     public static IReadOnlyList<SettingOption<string>> Themes { get; } =
@@ -66,6 +70,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         new("System", "跟随系统"),
         new("Light", "浅色"),
         new("Dark", "深色")
+    ];
+
+    /// <summary>Dollar amounts are shown in yen at the ECB reference rate, which is fetched only while yen is chosen.</summary>
+    public static IReadOnlyList<SettingOption<string>> Currencies { get; } =
+    [
+        new("USD", "美元（USD）"),
+        new("JPY", "日元（JPY）")
     ];
 
     /// <summary>Auto tries the Claude Code login (OAuth), then <c>claude /usage</c>, then the claude.ai cookie.</summary>
@@ -82,6 +93,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private SettingOption<string> selectedTheme;
+
+    [ObservableProperty]
+    private SettingOption<string> selectedCurrency;
+
+    /// <summary>Which exchange rate the widget uses, shown under the currency choice; empty for dollars.</summary>
+    [ObservableProperty]
+    private string exchangeRateStatus;
 
     [ObservableProperty]
     private SettingOption<string> selectedUsageSource;
@@ -149,6 +167,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         Save();
     }
 
+    partial void OnSelectedCurrencyChanged(SettingOption<string> value) => ApplyClaudeSetting(s => s.DisplayCurrency = value.Value);
+
     partial void OnSelectedUsageSourceChanged(SettingOption<string> value) => ApplyClaudeSetting(s => s.ClaudeUsageSource = value.Value);
 
     partial void OnClaudeCliFallbackEnabledChanged(bool value) => ApplyClaudeSetting(s => s.ClaudeCliFallbackEnabled = value);
@@ -201,6 +221,16 @@ public sealed partial class SettingsViewModel : ObservableObject
         Save();
         _pulseOrchestrator.Redraw();
         _pulseOrchestrator.RefreshAsync(showProgress: false).Forget("Refresh after a settings change");
+    }
+
+    /// <summary>Every reading carries the exchange rate it was shown with; the status line follows it.</summary>
+    private void OnPulseUpdated(PulseState state)
+    {
+        if (state.Reading is { } reading)
+        {
+            System.Windows.Application.Current?.Dispatcher.BeginInvoke(
+                () => ExchangeRateStatus = reading.Money.RateNote ?? string.Empty);
+        }
     }
 
     private async Task SaveClaudeSecretAsync(string key, string value, Action<string> setStatus, string label)

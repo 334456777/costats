@@ -18,6 +18,12 @@ public sealed class AppSettings
     /// <summary>Color theme: "System" (follows Windows), "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
 
+    /// <summary>
+    /// Currency money is shown in: "USD", or "JPY" (dollar amounts converted at the ECB reference rate,
+    /// fetched only while this is chosen).
+    /// </summary>
+    public string DisplayCurrency { get; set; } = "USD";
+
     /// <summary>Claude quota source: "Auto" (OAuth → CLI → Web), "OAuth", "Web" or "CLI".</summary>
     public string ClaudeUsageSource { get; set; } = "Auto";
 

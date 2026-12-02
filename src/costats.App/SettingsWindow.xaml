@@ -94,6 +94,14 @@
                             <TextBlock Text="刷新间隔" Style="{StaticResource RowLabel}" />
                         </DockPanel>
                         <Border Style="{StaticResource CardDivider}" />
+                        <!-- Yen converts dollar amounts at the ECB reference rate, fetched only while yen is chosen -->
+                        <DockPanel>
+                            <ComboBox ItemsSource="{Binding Currencies}" SelectedItem="{Binding SelectedCurrency}" Style="{StaticResource RowComboBox}" />
+                            <TextBlock Text="货币" Style="{StaticResource RowLabel}" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding ExchangeRateStatus}" Style="{StaticResource StatusText}"
+                                   Visibility="{Binding ExchangeRateStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
+                        <Border Style="{StaticResource CardDivider}" />
                         <CheckBox Content="开机时启动" IsChecked="{Binding StartAtLogin}" Style="{StaticResource ToggleSwitch}" />
                         <Border Style="{StaticResource CardDivider}" />
                         <CheckBox Content="点击别处时保持显示小组件" IsChecked="{Binding WidgetStaysOpen}" Style="{StaticResource ToggleSwitch}" />
