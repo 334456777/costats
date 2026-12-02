@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Interop;
+using costats.App.Services;
 using costats.App.ViewModels;
 using costats.Application.Shell;
 
@@ -8,21 +8,28 @@ namespace costats.App
 {
     public partial class SettingsWindow : Window
     {
-        private readonly IGlassBackdropService _backdropService;
-
-        public SettingsWindow(SettingsViewModel viewModel, IGlassBackdropService backdropService)
+        public SettingsWindow(SettingsViewModel viewModel, ThemeService theme)
         {
             InitializeComponent();
             DataContext = viewModel;
-            _backdropService = backdropService;
-            SourceInitialized += OnSourceInitialized;
+            theme.Attach(this, BackdropKind.Mica);
             MouseLeftButtonDown += OnMouseLeftButtonDown;
         }
 
-        private void OnSourceInitialized(object? sender, EventArgs e)
+        /// <summary>Shows the window centered in the work area and brings it to the front.</summary>
+        public void ShowCentered()
         {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            _backdropService.ApplyBackdrop(hwnd);
+            if (!IsVisible)
+            {
+                Show();
+            }
+
+            // SizeToContent sets the height only once the window has been laid out.
+            UpdateLayout();
+            var workArea = SystemParameters.WorkArea;
+            Left = workArea.Left + (workArea.Width - ActualWidth) / 2;
+            Top = workArea.Top + (workArea.Height - ActualHeight) / 2;
+            Activate();
         }
 
         private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -47,6 +54,15 @@ namespace costats.App
             }
         }
 
+        private async void OnClearClaudeSessionKeyClick(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is SettingsViewModel viewModel)
+            {
+                await viewModel.SaveClaudeSessionKeyAsync(string.Empty);
+                ClaudeSessionKeyBox.Clear();
+            }
+        }
+
         private async void OnSaveClaudeAdminKeyClick(object sender, RoutedEventArgs e)
         {
             if (DataContext is SettingsViewModel viewModel)
@@ -56,5 +72,13 @@ namespace costats.App
             }
         }
 
+        private async void OnClearClaudeAdminKeyClick(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is SettingsViewModel viewModel)
+            {
+                await viewModel.SaveClaudeAdminKeyAsync(string.Empty);
+                ClaudeAdminKeyBox.Clear();
+            }
+        }
     }
 }

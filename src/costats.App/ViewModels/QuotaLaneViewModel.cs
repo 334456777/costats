@@ -10,7 +10,7 @@ public sealed record QuotaLaneViewModel(
     string ResetText,
     string PaceText,
     double PaceProgress,
-    string PaceColor)
+    string PaceTone)
 {
     public bool HasPace => PaceText.Length > 0;
 
@@ -36,12 +36,13 @@ public sealed record QuotaLaneViewModel(
             resetText,
             UsageFormatter.FormatPace(pace, now) ?? string.Empty,
             pace is null ? double.NaN : pace.ExpectedUsedPercent / 100.0,
-            PaceStyle.ColorFor(pace));
+            PaceStyle.ToneFor(pace));
     }
 }
 
 /// <summary>A label/value detail row beneath the meters.</summary>
-public sealed record DetailRowViewModel(string Label, string Value, string Secondary, double Progress, bool HasProgress, string ValueColor)
+/// <param name="Tone">A <see cref="DetailTone"/> name; the view maps it to a theme brush.</param>
+public sealed record DetailRowViewModel(string Label, string Value, string Secondary, double Progress, bool HasProgress, string Tone)
 {
     public bool HasSecondary => Secondary.Length > 0;
 
@@ -51,23 +52,17 @@ public sealed record DetailRowViewModel(string Label, string Value, string Secon
         row.Secondary ?? string.Empty,
         row.Progress ?? 0,
         row.Progress.HasValue,
-        row.Tone switch
-        {
-            DetailTone.Critical => "#DC2626",
-            DetailTone.Warning => "#C2410C",
-            DetailTone.Muted => "#5C5975",
-            _ => "#1E1B2E"
-        });
+        row.Tone.ToString());
 }
 
-/// <summary>Colors for the pace tick: green with quota in reserve, red when running ahead of pace.</summary>
+/// <summary>Pace tick tones: green with quota in reserve, red when running ahead of pace.</summary>
 public static class PaceStyle
 {
-    public const string Neutral = "#4A4760";
-    public const string Reserve = "#047857";
-    public const string Deficit = "#DC2626";
+    public const string Neutral = "Neutral";
+    public const string Reserve = "Reserve";
+    public const string Deficit = "Deficit";
 
-    public static string ColorFor(UsagePace? pace) => pace?.Stage switch
+    public static string ToneFor(UsagePace? pace) => pace?.Stage switch
     {
         null or PaceStage.OnTrack => Neutral,
         PaceStage.SlightlyBehind or PaceStage.Behind or PaceStage.FarBehind => Reserve,

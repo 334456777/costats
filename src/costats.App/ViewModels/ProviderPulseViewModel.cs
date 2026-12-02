@@ -35,7 +35,7 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
     private double sessionPaceProgress = double.NaN;
 
     [ObservableProperty]
-    private string sessionPaceColor = PaceStyle.Neutral;
+    private string sessionPaceTone = PaceStyle.Neutral;
 
     // Weekly metrics
     [ObservableProperty]
@@ -54,7 +54,7 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
     private double weekPaceProgress = double.NaN;
 
     [ObservableProperty]
-    private string weekPaceColor = PaceStyle.Neutral;
+    private string weekPaceTone = PaceStyle.Neutral;
 
     // Extra usage / Credits
     [ObservableProperty]
@@ -116,8 +116,7 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
     {
         var vm = new ProviderPulseViewModel
         {
-            // The source's id, not the display name, even when a reading carries no usage
-            // (e.g. every Claude source failed).
+            // Falls back to the source's id when a reading carries no usage (e.g. every Claude source failed).
             ProviderId = reading.Usage?.ProviderId ?? providerId,
             DisplayName = displayNameFallback,
             StatusSummary = FormatStatusSummary(reading),
@@ -163,7 +162,7 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
             {
                 vm.SessionPaceText = UsageFormatter.FormatPace(pace) ?? string.Empty;
                 vm.SessionPaceProgress = pace.ExpectedUsedPercent / 100.0;
-                vm.SessionPaceColor = PaceStyle.ColorFor(pace);
+                vm.SessionPaceTone = PaceStyle.ToneFor(pace);
             }
         }
 
@@ -199,7 +198,7 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
             {
                 vm.WeekPaceText = UsageFormatter.FormatPace(pace) ?? string.Empty;
                 vm.WeekPaceProgress = pace.ExpectedUsedPercent / 100.0;
-                vm.WeekPaceColor = PaceStyle.ColorFor(pace);
+                vm.WeekPaceTone = PaceStyle.ToneFor(pace);
             }
         }
 
@@ -285,8 +284,7 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
             return 0;
         }
 
-        // If limit is 100, the "used" value IS the percentage directly
-        // This happens when we get percentage data from CLI probe
+        // Claude readings report percentages with a limit of 100, so `used` is already the percentage.
         if (limit == 100)
         {
             return Math.Clamp(used.Value, 0, 100);

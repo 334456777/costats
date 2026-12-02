@@ -25,16 +25,10 @@ public sealed record ClaudeCredentials(
 public static class ClaudeConfigPaths
 {
     /// <summary>
-    /// The Claude Code config directory for an account: an explicit profile directory,
-    /// else <c>CLAUDE_CONFIG_DIR</c> (one literal path), else <c>~/.claude</c>.
+    /// The Claude Code config directory: <c>CLAUDE_CONFIG_DIR</c> (one literal path), else <c>~/.claude</c>.
     /// </summary>
-    public static string ResolveConfigDir(string? profileConfigDir)
+    public static string ResolveConfigDir()
     {
-        if (!string.IsNullOrWhiteSpace(profileConfigDir))
-        {
-            return profileConfigDir.Trim();
-        }
-
         var env = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
         if (!string.IsNullOrWhiteSpace(env))
         {
@@ -45,20 +39,13 @@ public static class ClaudeConfigPaths
     }
 
     /// <summary>
-    /// Project-history roots for local cost scanning. A profile directory scans only its own
-    /// history; the default account also includes the XDG location, Claude Desktop's embedded
-    /// Code/Cowork session stores and claude-swap backup profiles. Duplicates (including
-    /// symlinked aliases) are removed.
+    /// Project-history roots for local cost scanning: <c>CLAUDE_CONFIG_DIR</c>, the XDG location,
+    /// <c>~/.claude</c>, Claude Desktop's embedded Code/Cowork session stores and claude-swap backup
+    /// profiles. Duplicates (including symlinked aliases) are removed.
     /// </summary>
-    public static IReadOnlyList<string> ProjectRoots(string? profileConfigDir)
+    public static IReadOnlyList<string> ProjectRoots()
     {
         var roots = new List<string>();
-        if (!string.IsNullOrWhiteSpace(profileConfigDir))
-        {
-            roots.Add(Path.Combine(profileConfigDir.Trim(), "projects"));
-            return Dedupe(roots);
-        }
-
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var env = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
         if (!string.IsNullOrWhiteSpace(env))

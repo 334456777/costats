@@ -35,7 +35,7 @@ public static class UsageFormatter
     }
 
     /// <summary>
-    /// Format pace information like "42% in reserve · Lasts until reset".
+    /// Format pace information like "Pace: 42% in reserve · Lasts until reset".
     /// </summary>
     public static string? FormatPace(UsagePace? pace, DateTimeOffset? now = null)
     {
@@ -100,7 +100,7 @@ public static class UsageFormatter
     }
 
     /// <summary>
-    /// Format a currency amount like "$ 0.04" or "$ 254.24".
+    /// Format a USD amount like "$0.04" or "$254.24".
     /// </summary>
     public static string FormatCurrency(decimal amount, string currencyCode = "USD")
     {
@@ -130,7 +130,7 @@ public static class UsageFormatter
     }
 
     /// <summary>
-    /// Format a relative time like "Updated just now" or "Updated 5m ago".
+    /// Format a relative time like "just now" or "5m ago".
     /// </summary>
     public static string FormatRelativeTime(DateTimeOffset timestamp, DateTimeOffset? now = null)
     {

@@ -359,7 +359,7 @@ public sealed partial class ClaudeWebClient
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => new ClaudeFetchException(
                 ClaudeFetchErrorKind.Unauthorized,
-                $"claude.ai rejected the session cookie (HTTP {status}). Paste a fresh sessionKey in Settings → Claude.")
+                $"claude.ai rejected the session cookie (HTTP {status}). Paste a fresh sessionKey in Settings → claude.ai session.")
             { HttpStatus = status },
             HttpStatusCode.TooManyRequests => new ClaudeFetchException(
                 ClaudeFetchErrorKind.RateLimited, "claude.ai is rate limiting usage requests.", retryAfter: ClaudeHttp.RetryAfter(response, DateTimeOffset.UtcNow))

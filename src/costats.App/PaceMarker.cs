@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
-using System.Windows.Media;
 
 namespace costats.App;
 
@@ -9,22 +8,23 @@ namespace costats.App;
 /// Attached properties that draw a pace tick on a usage <see cref="System.Windows.Controls.ProgressBar"/>:
 /// the share of the quota that would be used by now if usage were spread evenly across the window.
 /// <see cref="Position"/> is a 0–1 fraction; <see cref="double.NaN"/> (the default) hides the tick.
+/// <see cref="Tone"/> is a <see cref="ViewModels.PaceStyle"/> value that picks the tick color.
 /// </summary>
 public static class PaceMarker
 {
     public static readonly DependencyProperty PositionProperty = DependencyProperty.RegisterAttached(
         "Position", typeof(double), typeof(PaceMarker), new FrameworkPropertyMetadata(double.NaN));
 
-    public static readonly DependencyProperty BrushProperty = DependencyProperty.RegisterAttached(
-        "Brush", typeof(Brush), typeof(PaceMarker), new FrameworkPropertyMetadata(Brushes.Black));
+    public static readonly DependencyProperty ToneProperty = DependencyProperty.RegisterAttached(
+        "Tone", typeof(string), typeof(PaceMarker), new FrameworkPropertyMetadata(ViewModels.PaceStyle.Neutral));
 
     public static double GetPosition(DependencyObject element) => (double)element.GetValue(PositionProperty);
 
     public static void SetPosition(DependencyObject element, double value) => element.SetValue(PositionProperty, value);
 
-    public static Brush GetBrush(DependencyObject element) => (Brush)element.GetValue(BrushProperty);
+    public static string GetTone(DependencyObject element) => (string)element.GetValue(ToneProperty);
 
-    public static void SetBrush(DependencyObject element, Brush value) => element.SetValue(BrushProperty, value);
+    public static void SetTone(DependencyObject element, string value) => element.SetValue(ToneProperty, value);
 }
 
 /// <summary>

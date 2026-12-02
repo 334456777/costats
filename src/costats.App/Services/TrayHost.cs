@@ -117,20 +117,7 @@ namespace costats.App.Services
             return menu;
         }
 
-        public void ShowSettings()
-        {
-            // Center on screen
-            var workArea = SystemParameters.WorkArea;
-            _settingsWindow.Left = (workArea.Width - _settingsWindow.Width) / 2 + workArea.Left;
-            _settingsWindow.Top = (workArea.Height - _settingsWindow.Height) / 2 + workArea.Top;
-
-            if (!_settingsWindow.IsVisible)
-            {
-                _settingsWindow.Show();
-            }
-
-            _settingsWindow.Activate();
-        }
+        public void ShowSettings() => _settingsWindow.ShowCentered();
 
         public void ShowWidget()
         {
@@ -145,18 +132,13 @@ namespace costats.App.Services
 
             _widgetWindow.Activate();
 
-            // Silent refresh for the currently selected provider when panel opens
+            // Silently refresh Claude when the panel opens
             if (!wasVisible)
             {
-                _ = RefreshSelectedProviderAsync().ContinueWith(
+                _ = _viewModel.RefreshSilentlyAsync().ContinueWith(
                     t => Log.Warning(t.Exception!.GetBaseException(), "Silent provider refresh failed"),
                     TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
             }
-        }
-
-        private Task RefreshSelectedProviderAsync()
-        {
-            return _viewModel.RefreshSilentlyAsync();
         }
 
         public void HideWidget()

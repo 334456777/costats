@@ -9,337 +9,222 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="True"
-        AllowsTransparency="True"
-        Background="Transparent">
+        Background="Transparent"
+        FontFamily="{StaticResource UiFont}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+
+    <!-- Borderless window whose client area is DWM glass, so the Acrylic backdrop shows through -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <!-- Color palette for light purple/lavender theme -->
-        <Color x:Key="TextPrimary">#1E1B2E</Color>
-        <Color x:Key="TextSecondary">#4A4760</Color>
-        <Color x:Key="TextMuted">#7A7890</Color>
-        <Color x:Key="TextFaint">#9A98A8</Color>
-        <Color x:Key="DividerColor">#D0CDE0</Color>
-        <Color x:Key="TrackColor">#D8D5E8</Color>
-
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimary}" />
-        <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondary}" />
-        <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMuted}" />
-        <SolidColorBrush x:Key="TextFaintBrush" Color="{StaticResource TextFaint}" />
-        <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource DividerColor}" />
-        <SolidColorBrush x:Key="TrackBrush" Color="{StaticResource TrackColor}" />
-        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
-        <local:BoolNegationConverter x:Key="BoolNegationConverter" />
-
-        <!-- Accent colors -->
-        <SolidColorBrush x:Key="ClaudeAccent" Color="#F97316" />
-        <SolidColorBrush x:Key="SessionAccent" Color="#F59E0B" />
-        <SolidColorBrush x:Key="WeeklyAccent" Color="#8B5CF6" />
-        <SolidColorBrush x:Key="CostTodayAccent" Color="#065F46" />
-        <SolidColorBrush x:Key="CostMonthAccent" Color="#3730A3" />
-
-        <!-- Claude icon (Anthropic logo) -->
         <Geometry x:Key="ClaudeIconPath">M25.71 63.22L41.44 54.39L41.7 53.62L41.44 53.2H40.67L38.04 53.04L29.05 52.79L21.26 52.47L13.71 52.06L11.81 51.66L10.03 49.31L10.21 48.14L11.81 47.07L14.1 47.27L19.16 47.61L26.75 48.14L32.25 48.46L40.41 49.31H41.7L41.88 48.79L41.44 48.46L41.1 48.14L33.24 42.82L24.74 37.19L20.29 33.95L17.88 32.31L16.67 30.77L16.14 27.41L18.33 25.01L21.26 25.21L22.01 25.41L24.99 27.7L31.34 32.62L39.64 38.73L40.85 39.74L41.34 39.4L41.4 39.15L40.85 38.24L36.34 30.09L31.52 21.79L29.38 18.35L28.81 16.28C28.61 15.43 28.47 14.73 28.47 13.85L30.96 10.48L32.33 10.03L35.65 10.48L37.05 11.69L39.11 16.41L42.45 23.83L47.63 33.93L49.15 36.93L49.96 39.7L50.26 40.55H50.79V40.06L51.21 34.38L52 27.39L52.77 18.41L53.04 15.88L54.29 12.84L56.78 11.2L58.72 12.14L60.32 14.42L60.1 15.9L59.15 22.07L57.29 31.75L56.07 38.22H56.78L57.59 37.41L60.87 33.06L66.37 26.18L68.8 23.45L71.63 20.43L73.46 19H76.9L79.43 22.76L78.29 26.65L74.75 31.14L71.82 34.94L67.61 40.61L64.98 45.14L65.22 45.51L65.85 45.45L75.36 43.42L80.5 42.49L86.63 41.44L89.4 42.73L89.71 44.05L88.61 46.74L82.06 48.36L74.37 49.9L62.91 52.61L62.77 52.71L62.93 52.91L68.09 53.4L70.3 53.52H75.7L85.76 54.27L88.39 56.01L89.97 58.14L89.71 59.75L85.66 61.82L80.19 60.52L67.45 57.49L63.07 56.4H62.47V56.76L66.11 60.32L72.79 66.35L81.15 74.12L81.57 76.05L80.5 77.56L79.36 77.4L72.02 71.88L69.19 69.39L62.77 63.98H62.35V64.55L63.82 66.72L71.63 78.45L72.04 82.06L71.47 83.23L69.45 83.94L67.22 83.53L62.65 77.12L57.93 69.89L54.13 63.42L53.66 63.68L51.42 87.87L50.36 89.1L47.94 90.03L45.91 88.49L44.84 86L45.91 81.09L47.21 74.67L48.26 69.57L49.21 63.24L49.78 61.13L49.74 60.99L49.27 61.05L44.5 67.61L37.23 77.42L31.48 83.57L30.11 84.12L27.72 82.89L27.94 80.68L29.28 78.72L37.23 68.6L42.03 62.32L45.12 58.7L45.1 58.18H44.92L23.79 71.9L20.03 72.38L18.41 70.87L18.61 68.38L19.38 67.57L25.73 63.2L25.71 63.22Z</Geometry>
-        <!-- Refresh icon (elegant outline arrows) -->
-        <Geometry x:Key="RefreshIconPath">M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z</Geometry>
-
-        <!-- Lucide Loader icon (8 radiating lines) -->
-        <Geometry x:Key="LoaderIconPath">M12,2 L12,6 M16.2,7.8 L19.1,4.9 M18,12 L22,12 M16.2,16.2 L19.1,19.1 M12,18 L12,22 M4.9,19.1 L7.8,16.2 M2,12 L6,12 M4.9,4.9 L7.8,7.8</Geometry>
-
-        <!-- Settings icon (gear) -->
-        <Geometry x:Key="SettingsIconPath">M19.14,12.94a7.14,7.14,0,0,0,.05-.94,7.14,7.14,0,0,0-.05-.94l2.11-1.65a.5.5,0,0,0,.12-.63l-2-3.46a.5.5,0,0,0-.6-.22l-2.49,1a7.28,7.28,0,0,0-1.63-.94l-.38-2.65A.5.5,0,0,0,13.78,2H10.22a.5.5,0,0,0-.5.42L9.34,5.07a7.28,7.28,0,0,0-1.63.94l-2.49-1a.5.5,0,0,0-.6.22l-2,3.46a.5.5,0,0,0,.12.63L4.85,11.06a7.14,7.14,0,0,0-.05.94,7.14,7.14,0,0,0,.05.94L2.74,14.59a.5.5,0,0,0-.12.63l2,3.46a.5.5,0,0,0,.6.22l2.49-1a7.28,7.28,0,0,0,1.63.94l.38,2.65a.5.5,0,0,0,.5.42h3.56a.5.5,0,0,0,.5-.42l.38-2.65a7.28,7.28,0,0,0,1.63-.94l2.49,1a.5.5,0,0,0,.6-.22l2-3.46a.5.5,0,0,0-.12-.63Zm-7.14,2.6A3.54,3.54,0,1,1,15.54,12,3.54,3.54,0,0,1,12,15.54Z</Geometry>
-
-        <!-- Square icon button (refresh, settings) -->
-        <Style x:Key="IconButton" TargetType="Button">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="border" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#15000000" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#25000000" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="border" Property="Opacity" Value="0.5" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Progress bar style -->
-        <Style x:Key="UsageProgressBar" TargetType="ProgressBar">
-            <Setter Property="Height" Value="8" />
-            <Setter Property="Background" Value="{StaticResource TrackBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ProgressBar">
-                        <Grid>
-                            <Border x:Name="PART_Track" CornerRadius="4" Background="{TemplateBinding Background}" />
-                            <Border x:Name="PART_Indicator" CornerRadius="4" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}">
-                                <Border.Width>
-                                    <MultiBinding Converter="{x:Static local:ProgressWidthConverter.Instance}">
-                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Value" />
-                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Maximum" />
-                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="ActualWidth" />
-                                    </MultiBinding>
-                                </Border.Width>
-                            </Border>
-                            <!-- Pace tick: where usage would be by now at an even rate -->
-                            <Grid Margin="0,-3" IsHitTestVisible="False">
-                                <Border x:Name="PART_PaceTick" Width="2" CornerRadius="1" HorizontalAlignment="Left"
-                                        Background="{Binding (local:PaceMarker.Brush), RelativeSource={RelativeSource TemplatedParent}}"
-                                        Visibility="{Binding (local:PaceMarker.Position), RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static local:PaceMarkerVisibilityConverter.Instance}}">
-                                    <Border.Margin>
-                                        <MultiBinding Converter="{x:Static local:PaceMarkerOffsetConverter.Instance}">
-                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="(local:PaceMarker.Position)" />
-                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="ActualWidth" />
-                                            <Binding RelativeSource="{RelativeSource Self}" Path="Width" />
-                                        </MultiBinding>
-                                    </Border.Margin>
-                                </Border>
-                            </Grid>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </Window.Resources>
 
-    <Border CornerRadius="8" BorderBrush="#50A0A0C0" BorderThickness="1"
-            Background="#E8E3F2">
-        <Grid>
-            <Grid Margin="20">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-            <!-- Content scrolls with the mouse wheel; the scrollbar itself stays hidden -->
-            <ScrollViewer Grid.Row="0" DataContext="{Binding Claude}"
-                          VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+        <!-- Content scrolls with the mouse wheel; the scrollbar stays hidden -->
+        <ScrollViewer Grid.Row="0" DataContext="{Binding Claude}"
+                      VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
 
-                <!-- Header -->
-                <!-- Grid (not DockPanel) so a long status line wraps instead of squeezing the plan chip -->
-                <Grid Margin="0,0,0,14">
+                <!-- Header: logo, account status and plan -->
+                <Grid Margin="4,4,4,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Path Grid.Column="0" Data="{StaticResource ClaudeIconPath}" Fill="{StaticResource ClaudeAccent}"
-                          Width="22" Height="22" Stretch="Uniform" VerticalAlignment="Top" Margin="0,1,10,0" />
-                    <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                        <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding StatusSummary}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                    <Path Data="{StaticResource ClaudeIconPath}" Fill="#D97757" Width="24" Height="24" Stretch="Uniform"
+                          VerticalAlignment="Top" Margin="0,4,12,0" />
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding DisplayName}" Style="{StaticResource SubtitleText}" />
+                        <TextBlock Text="{Binding StatusSummary}" Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
                     </StackPanel>
-                    <!-- Plan chip (only visible when the plan is known) -->
-                    <Border Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top"
-                            CornerRadius="4" BorderThickness="1" Padding="6,2" BorderBrush="{StaticResource ClaudeAccent}"
+                    <Border Grid.Column="2" VerticalAlignment="Top" Margin="8,6,0,0" Padding="8,2" CornerRadius="4"
+                            Background="{DynamicResource AccentFillColorDefaultBrush}"
                             Visibility="{Binding PlanText, Converter={x:Static local:StringToVisibilityConverter.Instance}}">
-                        <Border.Background>
-                            <SolidColorBrush Color="#F97316" Opacity="0.12" />
-                        </Border.Background>
-                        <TextBlock Text="{Binding PlanText}" FontSize="10" FontWeight="SemiBold" Foreground="#C2410C" />
+                        <TextBlock Text="{Binding PlanText}" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
                     </Border>
                 </Grid>
 
-                <!-- Divider -->
-                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,14" />
-
-                <!-- Fetch error (shown alongside stale or local-only data) -->
-                <Border CornerRadius="6" Background="#1FF97316" Padding="10,6" Margin="0,0,0,12"
+                <!-- Fetch error, shown alongside stale or local-only data (InfoBar, warning severity) -->
+                <Border CornerRadius="4" Padding="12,10" Margin="0,0,0,4" BorderThickness="1"
+                        Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                         Visibility="{Binding HasError, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <TextBlock Text="{Binding ErrorText}" FontSize="11" Foreground="#9A3412" TextWrapping="Wrap" />
+                    <DockPanel>
+                        <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource IconFont}" FontSize="16" Margin="0,1,10,0"
+                                   Foreground="{DynamicResource SystemFillColorCautionBrush}" VerticalAlignment="Top" />
+                        <TextBlock Text="{Binding ErrorText}" Style="{StaticResource CaptionText}"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    </DockPanel>
                 </Border>
 
-                <!-- Session (5-hour window) -->
-                <StackPanel Margin="0,0,0,16" Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <TextBlock Text="Session" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                    <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding SessionProgress}" Maximum="1" Foreground="{StaticResource SessionAccent}"
-                                 local:PaceMarker.Position="{Binding SessionPaceProgress}"
-                                 local:PaceMarker.Brush="{Binding SessionPaceColor, Converter={x:Static local:HexToBrushConverter.Instance}}" />
-                    <DockPanel Margin="0,8,0,0">
-                        <TextBlock Text="{Binding SessionUsageLabel}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" DockPanel.Dock="Left" />
-                        <TextBlock Text="{Binding SessionResetText}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" DockPanel.Dock="Right" HorizontalAlignment="Right" />
-                    </DockPanel>
-                    <TextBlock Text="{Binding SessionPaceText}" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="0,4,0,0"
-                               Visibility="{Binding SessionPaceText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
-                </StackPanel>
+                <!-- Quotas -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <!-- 5-hour session -->
+                        <StackPanel Margin="0,0,0,16" Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock Text="{Binding SessionUsageLabel}" Style="{StaticResource BodyText}" DockPanel.Dock="Right" />
+                                <TextBlock Text="Session" Style="{StaticResource BodyStrongText}" />
+                            </DockPanel>
+                            <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding SessionProgress, Mode=OneWay}"
+                                         local:PaceMarker.Position="{Binding SessionPaceProgress}"
+                                         local:PaceMarker.Tone="{Binding SessionPaceTone}" />
+                            <TextBlock Text="{Binding SessionResetText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding SessionPaceText}" Style="{StaticResource CaptionText}"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Visibility="{Binding SessionPaceText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
+                        </StackPanel>
 
-                <StackPanel Margin="0,0,0,16">
-                    <!-- Weekly -->
-                    <StackPanel Visibility="{Binding HasWeek, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <TextBlock Text="Weekly" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                        <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding WeekProgress}" Maximum="1" Foreground="{StaticResource WeeklyAccent}"
-                                     local:PaceMarker.Position="{Binding WeekPaceProgress}"
-                                     local:PaceMarker.Brush="{Binding WeekPaceColor, Converter={x:Static local:HexToBrushConverter.Instance}}" />
-                        <DockPanel Margin="0,8,0,0">
-                            <TextBlock Text="{Binding WeekUsageLabel}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" DockPanel.Dock="Left" />
-                            <TextBlock Text="{Binding WeekResetText}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" DockPanel.Dock="Right" HorizontalAlignment="Right" />
-                        </DockPanel>
-                        <TextBlock Text="{Binding WeekPaceText}" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="0,4,0,0"
-                                   Visibility="{Binding WeekPaceText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
+                        <!-- Weekly -->
+                        <StackPanel Visibility="{Binding HasWeek, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock Text="{Binding WeekUsageLabel}" Style="{StaticResource BodyText}" DockPanel.Dock="Right" />
+                                <TextBlock Text="Weekly" Style="{StaticResource BodyStrongText}" />
+                            </DockPanel>
+                            <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding WeekProgress, Mode=OneWay}"
+                                         local:PaceMarker.Position="{Binding WeekPaceProgress}"
+                                         local:PaceMarker.Tone="{Binding WeekPaceTone}" />
+                            <TextBlock Text="{Binding WeekResetText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding WeekPaceText}" Style="{StaticResource CaptionText}"
+                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                       Visibility="{Binding WeekPaceText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
+                        </StackPanel>
+
+                        <!-- Model-scoped weekly limits, Daily Routines, monthly spend cap -->
+                        <ItemsControl ItemsSource="{Binding ExtraLanes}"
+                                      Visibility="{Binding HasExtraLanes, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,16,0,0">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock Text="{Binding UsageLabel}" Style="{StaticResource BodyText}" DockPanel.Dock="Right" />
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource BodyStrongText}" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                        <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding Progress, Mode=OneWay}"
+                                                     local:PaceMarker.Position="{Binding PaceProgress, Mode=OneWay}"
+                                                     local:PaceMarker.Tone="{Binding PaceTone, Mode=OneWay}" />
+                                        <TextBlock Text="{Binding ResetText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding PaceText}" Style="{StaticResource CaptionText}"
+                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                   Visibility="{Binding HasPace, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Extra usage (monthly overage spend) or prepaid balance -->
+                        <StackPanel Visibility="{Binding HasExtraUsage, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Border Style="{StaticResource CardDivider}" Margin="-16,16,-16,12" />
+                            <TextBlock Text="{Binding ExtraUsageLabel}" Style="{StaticResource BodyText}" TextWrapping="Wrap" />
+                            <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding ExtraUsageProgress, Mode=OneWay}"
+                                         Height="4" Margin="0,8,0,0" />
+                        </StackPanel>
                     </StackPanel>
-
-                    <!-- Extra meters: model-scoped weekly limits, Daily Routines, monthly spend cap -->
-                    <ItemsControl ItemsSource="{Binding ExtraLanes}" Margin="0,4,0,0"
-                                  Visibility="{Binding HasExtraLanes, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="0,10,0,0">
-                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" />
-                                    <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding Progress, Mode=OneWay}" Maximum="1" Foreground="{StaticResource WeeklyAccent}" Opacity="0.8"
-                                                 local:PaceMarker.Position="{Binding PaceProgress, Mode=OneWay}"
-                                                 local:PaceMarker.Brush="{Binding PaceColor, Mode=OneWay, Converter={x:Static local:HexToBrushConverter.Instance}}" />
-                                    <DockPanel Margin="0,6,0,0">
-                                        <TextBlock Text="{Binding ResetText}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" DockPanel.Dock="Right" HorizontalAlignment="Right" />
-                                        <TextBlock Text="{Binding UsageLabel}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                                    </DockPanel>
-                                    <TextBlock Text="{Binding PaceText}" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="0,4,0,0"
-                                               Visibility="{Binding HasPace, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <!-- Extra usage (overage) or prepaid balance -->
-                    <StackPanel Margin="0,12,0,0" Visibility="{Binding HasExtraUsage, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding ExtraUsageProgress}" Maximum="1" Height="4" Foreground="{StaticResource SessionAccent}" />
-                        <TextBlock Text="{Binding ExtraUsageLabel}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,6,0,0" />
-                    </StackPanel>
-                </StackPanel>
-
-                <!-- Divider -->
-                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,4,0,16" />
+                </Border>
 
                 <!-- Cost from local Claude Code transcripts -->
-                <StackPanel>
-                    <TextBlock Text="Cost" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,10" />
-                    <DockPanel Margin="0,0,0,6">
-                        <TextBlock Text="Today:" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" DockPanel.Dock="Left" />
-                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                            <TextBlock Text="{Binding TodayCostText}" FontSize="12" Foreground="{StaticResource CostTodayAccent}" FontWeight="SemiBold" />
-                            <TextBlock Text=" · " FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
-                            <TextBlock Text="{Binding TodayTokensText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                        </StackPanel>
-                    </DockPanel>
-                    <DockPanel>
-                        <TextBlock Text="Last 30 days:" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" DockPanel.Dock="Left" />
-                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                            <TextBlock Text="{Binding MonthCostText}" FontSize="12" Foreground="{StaticResource CostMonthAccent}" FontWeight="SemiBold" />
-                            <TextBlock Text=" · " FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
-                            <TextBlock Text="{Binding MonthTokensText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                        </StackPanel>
-                    </DockPanel>
-                </StackPanel>
+                <Border Style="{StaticResource Card}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Today" Style="{StaticResource BodyText}" />
+                        <TextBlock Grid.Column="1" Text="{Binding TodayCostText}" Style="{StaticResource BodyStrongText}" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="2" Text="{Binding TodayTokensText}" Style="{StaticResource CaptionText}"
+                                   VerticalAlignment="Center" MinWidth="56" TextAlignment="Right" />
+                        <TextBlock Grid.Row="1" Text="Last 30 days" Style="{StaticResource BodyText}" Margin="0,8,0,0" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MonthCostText}" Style="{StaticResource BodyStrongText}"
+                                   HorizontalAlignment="Right" Margin="0,8,0,0" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding MonthTokensText}" Style="{StaticResource CaptionText}"
+                                   VerticalAlignment="Center" MinWidth="56" TextAlignment="Right" Margin="0,8,0,0" />
+                    </Grid>
+                </Border>
 
-                <!-- Details: reset credits, cloud credits, renewal, Admin API spend, top projects, status -->
-                <StackPanel Margin="0,14,0,0" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,12" />
+                <!-- Status, credits, renewal, Admin API spend, top projects -->
+                <Border Style="{StaticResource Card}" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibilityConverter}}">
                     <ItemsControl ItemsSource="{Binding Details}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Margin="0,0,0,8">
+                                <StackPanel Margin="0,4">
                                     <DockPanel>
-                                        <TextBlock Text="{Binding Value}" FontSize="12" FontWeight="SemiBold" Foreground="{Binding ValueColor}"
-                                                   DockPanel.Dock="Right" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxWidth="190" />
-                                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
-                                                   TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                        <TextBlock x:Name="Value" Text="{Binding Value}" Style="{StaticResource BodyStrongText}" DockPanel.Dock="Right"
+                                                   TextTrimming="CharacterEllipsis" MaxWidth="180" Margin="8,0,0,0" />
+                                        <TextBlock Text="{Binding Label}" Style="{StaticResource BodyText}" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
-                                    <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="4"
-                                                 Foreground="{StaticResource WeeklyAccent}" Margin="0,4,0,0"
+                                    <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding Progress, Mode=OneWay}" Height="4" Margin="0,6,0,0"
                                                  Visibility="{Binding HasProgress, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <TextBlock Text="{Binding Secondary}" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="0,2,0,0"
-                                               TextTrimming="CharacterEllipsis"
+                                    <TextBlock Text="{Binding Secondary}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                               Margin="0,2,0,0"
                                                Visibility="{Binding HasSecondary, Converter={StaticResource BoolToVisibilityConverter}}" />
                                 </StackPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Tone}" Value="Muted">
+                                        <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Tone}" Value="Warning">
+                                        <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Tone}" Value="Critical">
+                                        <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                </StackPanel>
+                </Border>
 
             </StackPanel>
-            </ScrollViewer>
+        </ScrollViewer>
 
-            <!-- Footer: usage link, refresh and settings -->
-            <StackPanel Grid.Row="1" Margin="0,16,0,0">
-                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,12" />
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Settings" Click="OnSettingsClick">
-                        <Path Data="{StaticResource SettingsIconPath}" Fill="{StaticResource TextSecondaryBrush}"
-                              Stretch="Uniform" Width="14" Height="14" />
-                    </Button>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Refresh now" Margin="0,0,6,0"
-                            Command="{Binding RefreshCommand}"
-                            IsEnabled="{Binding IsRefreshing, Converter={StaticResource BoolNegationConverter}}">
-                        <Path Data="{StaticResource RefreshIconPath}" Fill="{StaticResource TextSecondaryBrush}"
-                              Stretch="Uniform" Width="14" Height="14" />
-                    </Button>
-                    <TextBlock FontSize="11" VerticalAlignment="Center">
-                        <Hyperlink NavigateUri="https://claude.ai/settings/usage" RequestNavigate="OnUsageLinkNavigate">
-                            View Claude usage
-                        </Hyperlink>
-                    </TextBlock>
-                </DockPanel>
-            </StackPanel>
-            </Grid>
-
-            <!-- Loading spinner (top-right corner, non-blocking) -->
-            <Path x:Name="LoadingSpinner"
-                  Data="{StaticResource LoaderIconPath}"
-                  Stroke="{StaticResource TextMutedBrush}"
-                  StrokeThickness="1.5"
-                  StrokeStartLineCap="Round"
-                  StrokeEndLineCap="Round"
-                  Stretch="Uniform"
-                  Width="14" Height="14"
-                  Visibility="{Binding IsRefreshing, Converter={StaticResource BoolToVisibilityConverter}}"
-                  IsHitTestVisible="False"
-                  HorizontalAlignment="Right" VerticalAlignment="Top"
-                  Margin="0,6,6,0"
-                  RenderTransformOrigin="0.5,0.5">
-                <Path.RenderTransform>
-                    <RotateTransform Angle="0" />
-                </Path.RenderTransform>
-                <Path.Style>
-                    <Style TargetType="Path">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsRefreshing}" Value="True">
-                                <DataTrigger.EnterActions>
-                                    <BeginStoryboard x:Name="SpinStoryboard">
-                                        <Storyboard RepeatBehavior="Forever">
-                                            <DoubleAnimation Storyboard.TargetProperty="(Path.RenderTransform).(RotateTransform.Angle)"
-                                                             From="0" To="360" Duration="0:0:1" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </DataTrigger.EnterActions>
-                                <DataTrigger.ExitActions>
-                                    <StopStoryboard BeginStoryboardName="SpinStoryboard" />
-                                </DataTrigger.ExitActions>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Path.Style>
-            </Path>
-        </Grid>
-    </Border>
+        <!-- Footer: usage page link, refresh (spins while refreshing) and settings -->
+        <DockPanel Grid.Row="1" Margin="4,8,0,0">
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE713;" ToolTip="Settings" Click="OnSettingsClick" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Refresh now" Margin="0,0,4,0"
+                    Command="{Binding RefreshCommand}">
+                <TextBlock Text="&#xE72C;" RenderTransformOrigin="0.5,0.5">
+                    <TextBlock.RenderTransform>
+                        <RotateTransform />
+                    </TextBlock.RenderTransform>
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsRefreshing}" Value="True">
+                                    <DataTrigger.EnterActions>
+                                        <BeginStoryboard x:Name="Spin">
+                                            <Storyboard RepeatBehavior="Forever">
+                                                <DoubleAnimation Storyboard.TargetProperty="(TextBlock.RenderTransform).(RotateTransform.Angle)"
+                                                                 From="0" To="360" Duration="0:0:1" />
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </DataTrigger.EnterActions>
+                                    <DataTrigger.ExitActions>
+                                        <StopStoryboard BeginStoryboardName="Spin" />
+                                    </DataTrigger.ExitActions>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Button>
+            <TextBlock VerticalAlignment="Center" FontSize="12">
+                <Hyperlink NavigateUri="https://claude.ai/settings/usage" RequestNavigate="OnUsageLinkNavigate">View Claude usage</Hyperlink>
+            </TextBlock>
+        </DockPanel>
+    </Grid>
 </Window>
