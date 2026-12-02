@@ -91,3 +91,6 @@ dotnet test .\costats.sln
 
 ## Linux/MacOS
 - [CodexBar](https://github.com/steipete/CodexBar) is an original MacOS/Linux app for stats.
+
+## Credits
+- The app icon is the "Bar chart" emoji from Microsoft's [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

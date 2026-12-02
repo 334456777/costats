@@ -35,7 +35,10 @@ public sealed class ClaudeSource
     private readonly ClaudeCliRunner _cli = new();
     private readonly ClaudeAdminApiClient _admin = new();
     private readonly ClaudeCostScanner _scanner;
-    private readonly string _snapshotCachePath;
+    // Renamed with the Chinese UI: the old claude-usage-claude.json holds English window titles.
+    private static readonly string SnapshotCachePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "costats", "cache", "claude-usage-zh.json");
 
     private ClaudeUsageSnapshot? _last;
     private (ClaudeUsageSnapshot Snapshot, DateTimeOffset At)? _cliResult;
@@ -56,12 +59,11 @@ public sealed class ClaudeSource
         _scanner = new ClaudeCostScanner(
             () => ClaudeConfigPaths.ProjectRoots(),
             ClaudeCostScanner.DefaultCachePath(CacheId));
-        _snapshotCachePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "costats", "cache",
-            "claude-usage-zh.json"); // renamed with the Chinese UI: the old file holds English window titles
         _web.SessionKeyRotated += key => _ = SaveRotatedSessionKeyAsync(key);
     }
+
+    /// <summary>The cache files this version reads; <see cref="LegacyData"/> keeps these and removes the rest.</summary>
+    public static IReadOnlyList<string> CacheFiles { get; } = [SnapshotCachePath, ClaudeCostScanner.DefaultCachePath(CacheId)];
 
     public async Task<ProviderReading> ReadAsync(CancellationToken cancellationToken)
     {
@@ -391,8 +393,8 @@ public sealed class ClaudeSource
         _restored = true;
         try
         {
-            if (!File.Exists(_snapshotCachePath)) return;
-            var snapshot = JsonSerializer.Deserialize<ClaudeUsageSnapshot>(File.ReadAllText(_snapshotCachePath));
+            if (!File.Exists(SnapshotCachePath)) return;
+            var snapshot = JsonSerializer.Deserialize<ClaudeUsageSnapshot>(File.ReadAllText(SnapshotCachePath));
             if (snapshot is not null && DateTimeOffset.UtcNow - snapshot.FetchedAt < StaleLimit)
             {
                 _last = snapshot;
@@ -408,9 +410,9 @@ public sealed class ClaudeSource
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_snapshotCachePath)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(SnapshotCachePath)!);
             // Saved resets are live-only: never restore an inventory that may already be spent.
-            File.WriteAllText(_snapshotCachePath, JsonSerializer.Serialize(snapshot with { ResetCredits = null }));
+            File.WriteAllText(SnapshotCachePath, JsonSerializer.Serialize(snapshot with { ResetCredits = null }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {

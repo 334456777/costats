@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using H.NotifyIcon;
@@ -51,8 +52,16 @@ namespace costats.App.Services
         {
             using var stream = typeof(TrayHost).Assembly.GetManifestResourceStream("costats.App.Resources.tray-icon.ico")
                 ?? throw new InvalidOperationException("程序中缺少托盘图标资源。");
-            return new Icon(stream);
+            // Ask for the tray's own size (16 px at 100% scaling, 24 px at 150%) so Windows does not
+            // shrink the 32 px frame; the small frames are drawn without grid lines to stay sharp.
+            var size = GetSystemMetrics(SmallIconWidth);
+            return new Icon(stream, size, size);
         }
+
+        private const int SmallIconWidth = 49; // SM_CXSMICON
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int index);
 
         private ContextMenu BuildContextMenu()
         {

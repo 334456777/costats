@@ -8,6 +8,7 @@ using costats.App.Services;
 using costats.App.ViewModels;
 using costats.Application.Pulse;
 using costats.Application.Settings;
+using costats.Infrastructure;
 using costats.Infrastructure.Claude;
 using costats.Infrastructure.Security;
 using costats.Infrastructure.Settings;
@@ -78,6 +79,7 @@ namespace costats.App
         {
             try
             {
+                LegacyData.Remove(LegacyData.DefaultRoot, ClaudeSource.CacheFiles);
                 var settingsStore = new JsonSettingsStore();
                 var settings = await settingsStore.LoadAsync(CancellationToken.None).ConfigureAwait(false);
 

@@ -89,3 +89,4 @@ Conventions to keep when changing this provider:
 - Settings: `%LOCALAPPDATA%\costats\settings.json`
 - Logs: `%LOCALAPPDATA%\costats\logs\`
 - Caches: `%LOCALAPPDATA%\costats\cache\`
+  - On every start, `Infrastructure/LegacyData` deletes each file in `cache\` that is not listed in `ClaudeSource.CacheFiles`, plus the obsolete `snapshots\` and `updates\` folders. Add any new cache file to `CacheFiles`, or it is deleted on the next start.
