@@ -234,7 +234,8 @@ namespace costats.App.Services
 
         private void OnWidgetSizeChanged(object sender, SizeChangedEventArgs e)
         {
-            if (_widgetWindow.IsVisible)
+            // While the user drags an edge, moving the window would fight the drag.
+            if (_widgetWindow.IsVisible && !_widgetWindow.IsInSizeMove)
             {
                 PositionWidget();
             }
@@ -250,7 +251,11 @@ namespace costats.App.Services
 
         private void PositionWidget()
         {
-            var position = _taskbarPosition.GetWidgetPosition(_widgetWindow.Width, _widgetWindow.Height, 12);
+            const double margin = 12;
+            // A height saved on a taller screen still has to fit this one.
+            _widgetWindow.MaxHeight = Math.Max(_widgetWindow.MinHeight, SystemParameters.WorkArea.Height - 2 * margin);
+            _widgetWindow.Height = Math.Min(_widgetWindow.Height, _widgetWindow.MaxHeight);
+            var position = _taskbarPosition.GetWidgetPosition(_widgetWindow.Width, _widgetWindow.Height, margin);
             _widgetWindow.Left = position.X;
             _widgetWindow.Top = position.Y;
         }

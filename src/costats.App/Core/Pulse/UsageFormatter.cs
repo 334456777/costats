@@ -20,6 +20,13 @@ public static class UsageFormatter
         return $"{totalMinutes} 分钟";
     }
 
+    /// <summary>Time left until <paramref name="at"/>, like "2 小时 52 分钟", or "即将" when it has passed.</summary>
+    public static string TimeLeft(DateTimeOffset at, DateTimeOffset? now = null)
+    {
+        var left = at - (now ?? DateTimeOffset.UtcNow);
+        return left.TotalSeconds < 1 ? "即将" : FormatDuration(left);
+    }
+
     /// <summary>"3 小时 53 分钟后", or "即将" once the moment has passed.</summary>
     public static string Until(DateTimeOffset at, DateTimeOffset? now = null)
     {
@@ -27,17 +34,20 @@ public static class UsageFormatter
         return left.TotalSeconds < 1 ? "即将" : $"{FormatDuration(left)}后";
     }
 
-    /// <summary>"比匀速多用 36% · 约 1 天后用完"; null without a pace.</summary>
+    /// <summary>
+    /// Usage against an even pace: "+36% · 约 1 天后用完" (more than even), "−20% · 能撑到重置" (less),
+    /// or "±0%"; null without a pace.
+    /// </summary>
     public static string? FormatPace(UsagePace? pace)
     {
         if (pace is null) return null;
 
-        var delta = (int)Math.Round(Math.Abs(pace.DeltaPercent));
-        var left = pace.Stage switch
+        var delta = (int)Math.Round(pace.DeltaPercent);
+        var left = delta switch
         {
-            PaceStage.OnTrack => "与匀速持平",
-            PaceStage.SlightlyAhead or PaceStage.Ahead or PaceStage.FarAhead => $"比匀速多用 {delta}%",
-            _ => $"比匀速少用 {delta}%"
+            > 0 => $"+{delta}%",
+            < 0 => $"\u2212{-delta}%",
+            _ => "±0%"
         };
 
         if (pace.WillLastToReset) return $"{left} · 能撑到重置";

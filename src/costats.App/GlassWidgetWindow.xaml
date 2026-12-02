@@ -4,9 +4,12 @@
         xmlns:local="clr-namespace:costats.App"
         Title="costats"
         Width="360"
+        MinWidth="360"
+        MaxWidth="360"
         Height="640"
+        MinHeight="320"
         WindowStyle="None"
-        ResizeMode="NoResize"
+        ResizeMode="CanResize"
         ShowInTaskbar="False"
         Topmost="True"
         Background="Transparent"
@@ -18,9 +21,10 @@
 
     <!-- Mouse-only: Tab and arrow keys do not move focus (App.xaml.cs also hides every focus rectangle). -->
 
-    <!-- Borderless window whose client area is DWM glass, so the Mica backdrop shows through -->
+    <!-- Borderless window whose client area is DWM glass, so the Mica backdrop shows through.
+         Only the top and bottom edges resize it: the width stays fixed. -->
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False" />
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0,6,0,6" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
@@ -91,11 +95,14 @@
                                         <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding Progress, Mode=OneWay}"
                                                      local:PaceMarker.Position="{Binding PaceProgress, Mode=OneWay}"
                                                      local:PaceMarker.Tone="{Binding PaceTone, Mode=OneWay}" />
-                                        <TextBlock Text="{Binding ResetText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
-                                                   Visibility="{Binding ResetText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
-                                        <TextBlock Text="{Binding PaceText}" Style="{StaticResource CaptionText}"
-                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                                   Visibility="{Binding HasPace, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        <!-- Under the bar: pace against an even rate on the left, time left until the reset on the right -->
+                                        <DockPanel Margin="0,8,0,0">
+                                            <TextBlock Text="{Binding ResetText}" Style="{StaticResource CaptionText}" DockPanel.Dock="Right" Margin="8,0,0,0"
+                                                       Visibility="{Binding ResetText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
+                                            <TextBlock Text="{Binding PaceText}" Style="{StaticResource CaptionText}" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                                       Visibility="{Binding HasPace, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        </DockPanel>
                                     </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

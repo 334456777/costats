@@ -28,7 +28,7 @@ public class UsagePaceTests
         Assert.Equal(PaceStage.FarAhead, pace.Stage);
         Assert.False(pace.WillLastToReset);
         Assert.Equal(TimeSpan.FromDays(1).TotalHours, pace.EtaUntilExhausted!.Value.TotalHours, 3);
-        Assert.Equal("比匀速多用 36% · 约 1 天后用完", UsageFormatter.FormatPace(pace));
+        Assert.Equal("+36% · 约 1 天后用完", UsageFormatter.FormatPace(pace));
     }
 
     [Theory]

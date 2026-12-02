@@ -17,8 +17,9 @@ public sealed record QuotaLaneViewModel(
     public static QuotaLaneViewModel From(QuotaLane lane, DateTimeOffset now)
     {
         var used = Math.Clamp(lane.UsedPercent, 0, 100);
+        // Shown at the bar's bottom right: just the time left, which the position makes clear is until the reset.
         var resetText = lane.ResetsAt is { } resets
-            ? $"{UsageFormatter.Until(resets, now)}重置"
+            ? UsageFormatter.TimeLeft(resets, now)
             : lane.ResetDescription ?? string.Empty;
 
         var pace = lane.ResetsAt is { } at && lane.Window is { } window

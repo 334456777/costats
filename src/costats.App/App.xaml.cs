@@ -113,7 +113,7 @@ namespace costats.App
             _theme = new ThemeService(settings, new GlassBackdropService());
             var pulse = new PulseViewModel(_orchestrator);
             var settingsWindow = new SettingsWindow(new SettingsViewModel(settingsStore, settings, _orchestrator, vault, _theme), _theme);
-            var widget = new GlassWidgetWindow(pulse, settingsWindow, _theme, settings);
+            var widget = new GlassWidgetWindow(pulse, settingsWindow, _theme, settings, settingsStore);
 
             _tray = new TrayHost(pulse, widget, settingsWindow, _orchestrator, new TaskbarPositionService());
             _hotkey = new HotkeyService(settings.Hotkey, _tray.ToggleWidget);

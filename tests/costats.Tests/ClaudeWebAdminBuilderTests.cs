@@ -289,8 +289,8 @@ public class ClaudeWebAdminBuilderTests
         Assert.Equal(["5 小时额度", "每周额度", "仅 Sonnet"], vm.Lanes.Select(l => l.Title));
         var session = vm.Lanes[0];
         Assert.Equal("已用 30%", session.UsageLabel);
-        Assert.Equal("2 小时 30 分钟后重置", session.ResetText);
-        Assert.Equal("比匀速少用 20% · 能撑到重置", session.PaceText);
+        Assert.Equal("2 小时 30 分钟", session.ResetText);
+        Assert.Equal("\u221220% · 能撑到重置", session.PaceText);
         Assert.Equal("重置时间：Dec 5", vm.Lanes[1].ResetText);
         Assert.False(vm.Lanes[1].HasPace);
         Assert.Equal("超额用量：$5.00 / $50.00 · 30 天 12 小时后重置", vm.ExtraUsageLabel);
