@@ -135,6 +135,7 @@ jobs:
       - name: Generate changelog
         id: changelog
         run: |
+          VERSION="${{ steps.version.outputs.VERSION }}"
           echo "## What's Changed" > CHANGELOG.md
           echo "" >> CHANGELOG.md
           git log --pretty=format:"- %s (%h)" $(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")..HEAD >> CHANGELOG.md 2>/dev/null || echo "- Initial release" >> CHANGELOG.md
@@ -149,10 +150,11 @@ jobs:
           echo "" >> CHANGELOG.md
           echo "## Installation" >> CHANGELOG.md
           echo "" >> CHANGELOG.md
-          echo "1. Download the appropriate ZIP for your system" >> CHANGELOG.md
-          echo "2. Extract to a folder of your choice" >> CHANGELOG.md
-          echo "3. Run \`costats.App.exe\`" >> CHANGELOG.md
-          echo "4. (Optional) Enable 'Start at login' in Settings" >> CHANGELOG.md
+          echo "1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) if it is not already installed" >> CHANGELOG.md
+          echo "2. Download the appropriate ZIP for your system" >> CHANGELOG.md
+          echo "3. Extract to a folder of your choice" >> CHANGELOG.md
+          echo "4. Run \`costats.App.exe\`" >> CHANGELOG.md
+          echo "5. (Optional) Enable 开机时启动 (Start at login) in 设置 (Settings)" >> CHANGELOG.md
 
       - name: Create Release
         uses: softprops/action-gh-release@v2

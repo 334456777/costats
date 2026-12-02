@@ -19,7 +19,7 @@ The Claude provider is a Windows port of [CodexBar](https://github.com/steipete/
 ## Install
 costats needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (Windows, x64 or Arm64). The app itself is a single exe of about 1.5 MB.
 
-Build from source (see **Build** below), or, once this repository has a release:
+Install the latest release, or build from source (see **Build** below):
 ```powershell
 iwr -useb https://raw.githubusercontent.com/334456777/costats/master/scripts/install.ps1 | iex
 ```
