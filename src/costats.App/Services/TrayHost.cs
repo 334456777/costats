@@ -37,6 +37,8 @@ namespace costats.App.Services
             _taskbarIcon.Icon = CreateIcon();
             _taskbarIcon.ToolTipText = "costats";
             _taskbarIcon.TrayLeftMouseUp += OnTrayLeftClick;
+            // The second of two quick clicks arrives as a double click, and its button-up is not reported.
+            _taskbarIcon.TrayMouseDoubleClick += OnTrayLeftClick;
             _taskbarIcon.TrayRightMouseUp += OnTrayRightClick;
             _taskbarIcon.ForceCreate(enablesEfficiencyMode: false);
 
@@ -99,7 +101,7 @@ namespace costats.App.Services
                 SetMenuDefaultItem(menu, (uint)MenuCommand.ShowWidget, 0);
 
                 // The menu's owner must be in the foreground, or the menu stays open after a click elsewhere.
-                // H.NotifyIcon's window is message-only and cannot be; a menu it owns closes as soon as it opens.
+                // A window of our own owns the menu: one owned by H.NotifyIcon's window closes as soon as it opens.
                 _menuOwner ??= new HwndSource(new HwndSourceParameters("costats tray menu")
                 {
                     Width = 0,
@@ -214,7 +216,7 @@ namespace costats.App.Services
             {
                 HideWidget();
             }
-            else if (!_widgetWindow.JustClosedByClickElsewhere)
+            else if (!_widgetWindow.ConsumeClosedByClickElsewhere())
             {
                 ShowWidget();
             }

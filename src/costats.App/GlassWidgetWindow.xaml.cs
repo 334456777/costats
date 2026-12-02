@@ -45,10 +45,16 @@ namespace costats.App
         }
 
         /// <summary>
-        /// True right after the widget closed because a click elsewhere took the focus. A tray click that
-        /// caused that should leave it closed instead of opening it again.
+        /// True once right after the widget closed because a click elsewhere took the focus: the tray click
+        /// that caused it should leave it closed instead of opening it again. Reading it clears it, so the
+        /// next click opens the widget at once.
         /// </summary>
-        public bool JustClosedByClickElsewhere => DateTime.UtcNow - _closedOnDeactivateAt < TrayClickWindow;
+        public bool ConsumeClosedByClickElsewhere()
+        {
+            var justClosed = DateTime.UtcNow - _closedOnDeactivateAt < TrayClickWindow;
+            _closedOnDeactivateAt = DateTime.MinValue;
+            return justClosed;
+        }
 
         private void OnDeactivated(object? sender, EventArgs e)
         {
