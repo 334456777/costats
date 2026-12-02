@@ -35,7 +35,8 @@ public static class ClaudeReadingBuilder
         {
             return new ProviderReading(null, null, input.Error ?? "暂无 Claude 用量数据")
             {
-                Health = input.Health,
+                Health = settings.ClaudeStatusPageEnabled ? input.Health : null,
+                ShowsServiceStatus = settings.ClaudeStatusPageEnabled,
                 Error = input.Error
             };
         }
@@ -110,30 +111,33 @@ public static class ClaudeReadingBuilder
                     details.Add(new DetailRow("claude-subscription", "套餐续订", BillingDate(renews)));
                 }
             }
+        }
 
-            if (settings.ClaudeShowResetCredits && !input.SnapshotIsStale && snapshot.ResetCredits is { Count: > 0 } resets)
-            {
-                var available = resets.Expirations.Where(e => e is null || e > now).ToList();
-                if (available.Count > 0)
-                {
-                    var next = available.FirstOrDefault(e => e.HasValue);
-                    details.Add(new DetailRow(
-                        "claude-reset-credits",
-                        "免费重置额度",
-                        $"可用 {available.Count} 次",
-                        next is { } n ? $"最早一次 {UsageFormatter.Until(n, now)}过期" : null));
-                }
-            }
+        // A display setting that is on always shows something: without data, its row says so.
+        if (settings.ClaudeShowModelWindows && snapshot?.ModelWeekly is null && snapshot?.ExtraWindows is not { Count: > 0 })
+        {
+            details.Insert(0, NoData("claude-model-windows", "模型额度和每日例程"));
+        }
 
-            if (settings.ClaudeShowCredits && snapshot.CloudCredits is { } cloud)
-            {
-                details.Add(CloudCreditsRow(cloud, now));
-            }
+        if (settings.ClaudeShowCredits
+            && snapshot is not { ExtraUsage: not null } and not { PrepaidBalance: not null } and not { CloudCredits: not null })
+        {
+            details.Add(NoData("claude-credits", "超额用量和余额"));
+        }
 
-            if (snapshot.Notice is { } notice)
-            {
-                details.Add(new DetailRow("claude-notice", "提示", notice, Tone: DetailTone.Muted));
-            }
+        if (settings.ClaudeShowSubscriptionDates && !details.Any(d => d.Id == "claude-subscription"))
+        {
+            details.Add(NoData("claude-subscription", "套餐续订和到期时间"));
+        }
+
+        if (settings.ClaudeShowResetCredits)
+        {
+            details.Add(ResetCreditsRow(input.SnapshotIsStale ? null : snapshot?.ResetCredits, now));
+        }
+
+        if (settings.ClaudeShowCredits && snapshot?.CloudCredits is { } cloud)
+        {
+            details.Add(CloudCreditsRow(cloud, now));
         }
 
         if (input.Admin is { } admin)
@@ -145,9 +149,17 @@ public static class ClaudeReadingBuilder
                 "近 30 天 API 支出",
                 UsageFormatter.FormatCurrency(admin.Last30DaysUsd),
                 admin.Last30DaysTokens > 0 ? $"{UsageFormatter.FormatTokenCount(admin.Last30DaysTokens)} token" : null));
-            foreach (var workspace in admin.Workspaces?.Take(5) ?? [])
+            if (settings.ClaudeWorkspaceSpendEnabled)
             {
-                details.Add(new DetailRow($"claude-ws-{workspace.Name}", $"工作区：{workspace.Name}", UsageFormatter.FormatCurrency(workspace.CostUsd), "近 30 天"));
+                foreach (var workspace in admin.Workspaces?.Take(5) ?? [])
+                {
+                    details.Add(new DetailRow($"claude-ws-{workspace.Name}", $"工作区：{workspace.Name}", UsageFormatter.FormatCurrency(workspace.CostUsd), "近 30 天"));
+                }
+
+                if (admin.Workspaces is not { Count: > 0 })
+                {
+                    details.Add(NoData("claude-ws", "按工作区显示支出"));
+                }
             }
         }
         else if (input.AdminError is { } adminError)
@@ -191,7 +203,8 @@ public static class ClaudeReadingBuilder
             snapshot?.Plan ?? (input.Admin is not null && snapshot is null ? "API" : null),
             Summary(input))
         {
-            Health = input.Health,
+            Health = settings.ClaudeStatusPageEnabled ? input.Health : null,
+            ShowsServiceStatus = settings.ClaudeStatusPageEnabled,
             Error = input.Error,
             Account = snapshot?.Email is { Length: > 0 } email ? email : null
         };
@@ -220,6 +233,29 @@ public static class ClaudeReadingBuilder
         }
 
         return input.Admin is not null ? "管理 API 支出" : "仅本地用量";
+    }
+
+    private static DetailRow NoData(string id, string label) => new(id, label, "暂无数据", Tone: DetailTone.Muted);
+
+    /// <summary>
+    /// Saved reset credits. A live inventory with nothing left reads "可用 0 次"; no inventory at all (stale data,
+    /// a source that does not report it, or an ineligible account) reads "暂无数据".
+    /// </summary>
+    private static DetailRow ResetCreditsRow(ClaudeResetCredits? resets, DateTimeOffset now)
+    {
+        if (resets is null)
+        {
+            return NoData("claude-reset-credits", "免费重置额度");
+        }
+
+        var available = resets.Expirations.Where(e => e is null || e > now).ToList();
+        var next = available.FirstOrDefault(e => e.HasValue);
+        return new DetailRow(
+            "claude-reset-credits",
+            "免费重置额度",
+            $"可用 {available.Count} 次",
+            next is { } n ? $"最早一次 {UsageFormatter.Until(n, now)}过期" : null,
+            Tone: available.Count > 0 ? DetailTone.Normal : DetailTone.Muted);
     }
 
     private static QuotaLane Lane(string id, string title, ClaudeRateWindow window, TimeSpan duration)

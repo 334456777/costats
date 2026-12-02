@@ -95,6 +95,8 @@
                         </DockPanel>
                         <Border Style="{StaticResource CardDivider}" />
                         <CheckBox Content="开机时启动" IsChecked="{Binding StartAtLogin}" Style="{StaticResource ToggleSwitch}" />
+                        <Border Style="{StaticResource CardDivider}" />
+                        <CheckBox Content="点击别处时保持显示小组件" IsChecked="{Binding WidgetStaysOpen}" Style="{StaticResource ToggleSwitch}" />
                     </StackPanel>
                 </Border>
 

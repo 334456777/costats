@@ -41,6 +41,7 @@ public sealed class ClaudeSource
         "costats", "cache", "claude-usage-zh.json");
 
     private ClaudeUsageSnapshot? _last;
+    private ClaudeReadingBuilder.Inputs? _lastInputs;
     private (ClaudeUsageSnapshot Snapshot, DateTimeOffset At)? _cliResult;
     private DateTimeOffset _cliBlockedUntil = DateTimeOffset.MinValue;
     private int _cliFailures;
@@ -91,7 +92,7 @@ public sealed class ClaudeSource
         }
 
         var (admin, adminError) = adminTask.Result;
-        return ClaudeReadingBuilder.Build(new ClaudeReadingBuilder.Inputs(
+        var inputs = new ClaudeReadingBuilder.Inputs(
             snapshot,
             stale,
             error,
@@ -100,8 +101,17 @@ public sealed class ClaudeSource
             adminError,
             healthTask.Result,
             _settings,
-            now));
+            now);
+        _lastInputs = inputs;
+        return ClaudeReadingBuilder.Build(inputs);
     }
+
+    /// <summary>
+    /// Builds the last reading again with the current display settings, without fetching anything,
+    /// so turning a widget setting off hides its content at once. Null before the first read.
+    /// </summary>
+    public ProviderReading? Rebuild()
+        => _lastInputs is { } inputs ? ClaudeReadingBuilder.Build(inputs with { Now = DateTimeOffset.UtcNow }) : null;
 
     private async Task<(ClaudeUsageSnapshot? Snapshot, string? Error)> FetchQuotaSafeAsync(CancellationToken cancellationToken)
     {

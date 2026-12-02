@@ -179,6 +179,9 @@
                                     <Style TargetType="Hyperlink" BasedOn="{StaticResource {x:Type Hyperlink}}">
                                         <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
                                         <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsServiceUnknown}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding IsServiceHealthy}" Value="True">
                                                 <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
                                             </DataTrigger>

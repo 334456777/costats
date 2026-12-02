@@ -51,7 +51,10 @@ public sealed class ProviderPulseViewModel
     /// <summary>status.claude.com state, shown in the last card whenever the status check is on.</summary>
     public string ServiceStatusText { get; init; } = string.Empty;
 
-    public bool HasServiceStatus => ServiceStatusText.Length > 0;
+    public bool HasServiceStatus { get; init; }
+
+    /// <summary>No answer from status.claude.com yet: drawn in the secondary text color.</summary>
+    public bool IsServiceUnknown { get; init; }
 
     /// <summary>Drawn in the success color; major and critical incidents in the critical color, others in the caution color.</summary>
     public bool IsServiceHealthy { get; init; }
@@ -86,7 +89,9 @@ public sealed class ProviderPulseViewModel
             Details = usage?.Details.Select(DetailRowViewModel.From).ToList() ?? [],
             // Without usage the header line already shows the error.
             ErrorText = usage is not null ? reading.Error ?? string.Empty : string.Empty,
-            ServiceStatusText = reading.Health?.Label ?? string.Empty,
+            HasServiceStatus = reading.ShowsServiceStatus,
+            ServiceStatusText = reading.Health?.Label ?? "暂无数据",
+            IsServiceUnknown = reading.Health is null,
             IsServiceHealthy = reading.Health is { IsHealthy: true },
             IsServiceCritical = reading.Health is { IsCritical: true }
         };

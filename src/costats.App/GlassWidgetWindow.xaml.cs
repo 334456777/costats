@@ -4,18 +4,25 @@ using System.Windows.Input;
 using System.Windows.Navigation;
 using costats.App.Services;
 using costats.App.ViewModels;
+using costats.Application.Settings;
 
 namespace costats.App
 {
     public partial class GlassWidgetWindow : Window
     {
-        private readonly SettingsWindow _settingsWindow;
+        // A tray click arrives just after the click on the taskbar took the focus away and closed the widget.
+        private static readonly TimeSpan TrayClickWindow = TimeSpan.FromMilliseconds(400);
 
-        public GlassWidgetWindow(PulseViewModel viewModel, SettingsWindow settingsWindow, ThemeService theme)
+        private readonly SettingsWindow _settingsWindow;
+        private readonly AppSettings _settings;
+        private DateTime _closedOnDeactivateAt = DateTime.MinValue;
+
+        public GlassWidgetWindow(PulseViewModel viewModel, SettingsWindow settingsWindow, ThemeService theme, AppSettings settings)
         {
             InitializeComponent();
             DataContext = viewModel;
             _settingsWindow = settingsWindow;
+            _settings = settings;
             theme.Attach(this);
             MouseLeftButtonDown += OnMouseLeftButtonDown;
             Deactivated += OnDeactivated;
@@ -37,9 +44,21 @@ namespace costats.App
             }
         }
 
+        /// <summary>
+        /// True right after the widget closed because a click elsewhere took the focus. A tray click that
+        /// caused that should leave it closed instead of opening it again.
+        /// </summary>
+        public bool JustClosedByClickElsewhere => DateTime.UtcNow - _closedOnDeactivateAt < TrayClickWindow;
+
         private void OnDeactivated(object? sender, EventArgs e)
         {
-            // The widget is a flyout: it closes when it loses focus.
+            // The widget is a flyout: it closes when it loses focus, unless the setting keeps it open.
+            if (_settings.WidgetStaysOpen || !IsVisible)
+            {
+                return;
+            }
+
+            _closedOnDeactivateAt = DateTime.UtcNow;
             Hide();
         }
 

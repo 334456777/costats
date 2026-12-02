@@ -48,6 +48,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         selectedUsageSource = Find(UsageSources, settings.ClaudeUsageSource);
         selectedRefreshOption = RefreshOptions.FirstOrDefault(o => o.Value == settings.RefreshMinutes) ?? RefreshOptions[3];
         startAtLogin = GetStartupRegistryValue();
+        widgetStaysOpen = settings.WidgetStaysOpen;
         claudeCliFallbackEnabled = settings.ClaudeCliFallbackEnabled;
         claudeShowCredits = settings.ClaudeShowCredits;
         claudeShowResetCredits = settings.ClaudeShowResetCredits;
@@ -90,6 +91,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private bool startAtLogin;
 
     [ObservableProperty]
+    private bool widgetStaysOpen;
+
+    [ObservableProperty]
     private bool claudeCliFallbackEnabled;
 
     [ObservableProperty]
@@ -127,6 +131,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         _settings.RefreshMinutes = value.Value;
         _pulseOrchestrator.UpdateRefreshInterval(TimeSpan.FromMinutes(value.Value));
+        Save();
+    }
+
+    partial void OnWidgetStaysOpenChanged(bool value)
+    {
+        _settings.WidgetStaysOpen = value;
         Save();
     }
 
@@ -179,10 +189,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         await SaveClaudeSecretAsync(CredentialKeys.ClaudeAdminKey, trimmed, s => ClaudeAdminKeyStatus = s, AdminKeyLabel);
     }
 
+    /// <summary>
+    /// Applies a Claude setting: the widget is redrawn from the last data at once, then refreshed
+    /// for anything the setting has to fetch (status page, plan dates, workspaces, another source).
+    /// </summary>
     private void ApplyClaudeSetting(Action<AppSettings> apply)
     {
         apply(_settings);
         Save();
+        _pulseOrchestrator.Redraw();
         _ = _pulseOrchestrator.RefreshAsync(showProgress: false);
     }
 

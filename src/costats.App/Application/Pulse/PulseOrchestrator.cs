@@ -82,6 +82,18 @@ public sealed class PulseOrchestrator : IDisposable
         }
     }
 
+    /// <summary>
+    /// Shows the last reading again under the current display settings at once, without fetching.
+    /// Callers still refresh afterwards for anything a newly enabled setting has to fetch.
+    /// </summary>
+    public void Redraw()
+    {
+        if (_source.Rebuild() is { } reading)
+        {
+            Publish(_state with { Reading = reading });
+        }
+    }
+
     public void Dispose()
     {
         _stop.Cancel();

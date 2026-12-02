@@ -214,7 +214,7 @@ namespace costats.App.Services
             {
                 HideWidget();
             }
-            else
+            else if (!_widgetWindow.JustClosedByClickElsewhere)
             {
                 ShowWidget();
             }

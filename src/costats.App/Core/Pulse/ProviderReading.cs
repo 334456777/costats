@@ -8,6 +8,9 @@ public sealed record ProviderReading(UsagePulse? Usage, string? Plan, string Sta
     /// <summary>Vendor status-page health, when known.</summary>
     public ServiceHealth? Health { get; init; }
 
+    /// <summary>Whether the status check is on: the widget then shows its card, with or without <see cref="Health"/>.</summary>
+    public bool ShowsServiceStatus { get; init; }
+
     /// <summary>Last fetch error to surface even when stale data is still displayed.</summary>
     public string? Error { get; init; }
 

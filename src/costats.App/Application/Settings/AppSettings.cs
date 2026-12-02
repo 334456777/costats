@@ -6,6 +6,9 @@ public sealed class AppSettings
     public string Hotkey { get; set; } = "Ctrl+Alt+U";
     public bool StartAtLogin { get; set; } = false;
 
+    /// <summary>Keep the widget open when it loses focus; it then closes from the tray icon or the hotkey.</summary>
+    public bool WidgetStaysOpen { get; set; } = false;
+
     /// <summary>Color theme: "System" (follows Windows), "Light" or "Dark".</summary>
     public string Theme { get; set; } = "System";
 

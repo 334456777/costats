@@ -158,9 +158,9 @@ public class ClaudeWebAdminBuilderTests
         Assert.Equal("me@example.com", fresh.Account);
         Assert.Equal("me@example.com", ProviderPulseViewModel.FromReading(fresh, Now).StatusToolTip);
 
-        // Saved resets are live-only: stale data never shows them.
+        // Saved resets are live-only: stale data never shows a count, only that there is none to show.
         var stale = Build(snapshot, stale: true, error: "Claude 命令行 45 秒内没有完成，已中止。");
-        Assert.DoesNotContain(stale.Usage!.Details!, d => d.Id == "claude-reset-credits");
+        Assert.Equal("暂无数据", Assert.Single(stale.Usage!.Details!, d => d.Id == "claude-reset-credits").Value);
         Assert.StartsWith("数据已过期 · 40 分钟前更新", stale.StatusSummary);
         Assert.Equal("Claude 命令行 45 秒内没有完成，已中止。", stale.Error);
     }
@@ -184,12 +184,55 @@ public class ClaudeWebAdminBuilderTests
     }
 
     [Fact]
+    public void DisplaySettingsThatAreOnShowARowEvenWithoutData()
+    {
+        var bare = new ClaudeUsageSnapshot { Source = ClaudeDataSource.Cli, FetchedAt = Now, Weekly = new ClaudeRateWindow(1, null) };
+
+        var on = Build(bare).Usage!.Details;
+        Assert.Equal(
+            ["claude-model-windows", "claude-credits", "claude-subscription", "claude-reset-credits"],
+            on.Select(d => d.Id));
+        Assert.All(on, d => Assert.Equal("暂无数据", d.Value));
+        Assert.Equal("免费重置额度", on.Single(d => d.Id == "claude-reset-credits").Label);
+
+        var off = Build(bare, settings: new AppSettings
+        {
+            ClaudeShowModelWindows = false,
+            ClaudeShowCredits = false,
+            ClaudeShowSubscriptionDates = false,
+            ClaudeShowResetCredits = false
+        }).Usage!.Details;
+        Assert.Empty(off);
+
+        // A live inventory with every grant expired is a real zero, not missing data.
+        var spent = Build(bare with { ResetCredits = new ClaudeResetCredits([Now.AddDays(-1)]) });
+        Assert.Equal("可用 0 次", spent.Usage!.Details.Single(d => d.Id == "claude-reset-credits").Value);
+    }
+
+    [Fact]
+    public void WorkspaceRowsFollowTheSettingAtBuildTime()
+    {
+        var admin = new ClaudeAdminApiClient.AdminSnapshot(1m, 2m, 3m, 0, [], [new ClaudeAdminApiClient.WorkspaceSpend("wrk_a", 3m)], Now);
+        ProviderReading Read(bool workspaces) => ClaudeReadingBuilder.Build(new ClaudeReadingBuilder.Inputs(
+            null, false, null, null, admin, null, null,
+            new AppSettings { ClaudeWorkspaceSpendEnabled = workspaces }, Now));
+
+        Assert.Contains(Read(true).Usage!.Details, d => d.Label == "工作区：wrk_a");
+        Assert.DoesNotContain(Read(false).Usage!.Details, d => d.Id.StartsWith("claude-ws"));
+
+        var none = ClaudeReadingBuilder.Build(new ClaudeReadingBuilder.Inputs(
+            null, false, null, null, admin with { Workspaces = null }, null, null,
+            new AppSettings { ClaudeWorkspaceSpendEnabled = true }, Now));
+        Assert.Equal("暂无数据", none.Usage!.Details.Single(d => d.Id == "claude-ws").Value);
+    }
+
+    [Fact]
     public void ServiceStatusGetsItsOwnCardNotADetailRow()
     {
         var health = new ServiceHealth("major", Now);
         var reading = Build(new ClaudeUsageSnapshot { Source = ClaudeDataSource.OAuth, FetchedAt = Now, Weekly = new ClaudeRateWindow(1, null) }, health: health);
         Assert.Equal(health, reading.Health);
-        Assert.Empty(reading.Usage!.Details);
+        Assert.DoesNotContain(reading.Usage!.Details, d => d.Label.Contains("服务"));
 
         var vm = ProviderPulseViewModel.FromReading(reading, Now);
         Assert.True(vm.HasServiceStatus);
@@ -206,8 +249,17 @@ public class ClaudeWebAdminBuilderTests
         Assert.True(healthy.IsServiceHealthy);
         Assert.False(healthy.IsServiceCritical);
 
-        // Status check off (or never answered): no card.
-        Assert.False(ProviderPulseViewModel.FromReading(reading with { Health = null }, Now).HasServiceStatus);
+        // Status check on but not answered yet: the card says so.
+        var unknown = ProviderPulseViewModel.FromReading(reading with { Health = null }, Now);
+        Assert.True(unknown.HasServiceStatus);
+        Assert.Equal("暂无数据", unknown.ServiceStatusText);
+        Assert.True(unknown.IsServiceUnknown);
+
+        // Status check off: no card, even with an earlier answer in hand.
+        var off = Build(new ClaudeUsageSnapshot { Source = ClaudeDataSource.OAuth, FetchedAt = Now, Weekly = new ClaudeRateWindow(1, null) },
+            settings: new AppSettings { ClaudeStatusPageEnabled = false }, health: health);
+        Assert.Null(off.Health);
+        Assert.False(ProviderPulseViewModel.FromReading(off, Now).HasServiceStatus);
 
         Assert.Equal("minor", ClaudeStatusPageClient.Parse("""{ "status": { "indicator": "minor", "description": "Minor Service Outage" } }""", Now)!.Indicator);
     }
