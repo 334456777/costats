@@ -77,7 +77,7 @@ public static partial class ClaudeCliUsageParser
             }
             else
             {
-                var name = Regex.Replace(scope, @"\s+only$", string.Empty, RegexOptions.IgnoreCase);
+                var name = OnlySuffix().Replace(scope, string.Empty);
                 var id = $"claude-weekly-scoped-{ClaudeUsageParser.Slug(name)}";
                 if (seen.Add(id))
                 {
@@ -119,7 +119,10 @@ public static partial class ClaudeCliUsageParser
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return default;
             if (root.TryGetProperty("loggedIn", out var loggedIn) && loggedIn.ValueKind == JsonValueKind.False) return default;
-            return (Str(root, "email"), Str(root, "orgName"), ClaudePlan.FromCliStatus(Str(root, "subscriptionType"), Str(root, "planTier")));
+            return (
+                root.GetTrimmedString("email"),
+                root.GetTrimmedString("orgName"),
+                ClaudePlan.FromCliStatus(root.GetTrimmedString("subscriptionType"), root.GetTrimmedString("planTier")));
         }
         catch (JsonException)
         {
@@ -315,12 +318,7 @@ public static partial class ClaudeCliUsageParser
         };
     }
 
-    public static string StripAnsi(string text) => AnsiPattern().Replace(text, string.Empty);
-
-    private static string? Str(JsonElement element, string key)
-        => element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String && value.GetString()?.Trim() is { Length: > 0 } s
-            ? s
-            : null;
+    private static string StripAnsi(string text) => AnsiPattern().Replace(text, string.Empty);
 
     [GeneratedRegex(@"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\)|[@-Z\\-_])")]
     private static partial Regex AnsiPattern();
@@ -330,6 +328,9 @@ public static partial class ClaudeCliUsageParser
 
     [GeneratedRegex(@"(?i)^\s*current\s*(?:(?<session>session)|week(?:\s*\((?<scope>[^)]*)\))?)\s*[:·\-]?")]
     private static partial Regex LabelPattern();
+
+    [GeneratedRegex(@"(?i)\s+only$")]
+    private static partial Regex OnlySuffix();
 
     [GeneratedRegex(@"(?i)(?<v>\d{1,3}(?:\.\d+)?)\s*%\s*(?<kind>used|left|remaining|available)?")]
     private static partial Regex PercentPattern();

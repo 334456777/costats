@@ -5,100 +5,74 @@ using System.Windows.Media;
 using costats.App.Services;
 using costats.App.ViewModels;
 
-namespace costats.App
+namespace costats.App;
+
+public partial class SettingsWindow : Window
 {
-    public partial class SettingsWindow : Window
+    private readonly SettingsViewModel _viewModel;
+
+    public SettingsWindow(SettingsViewModel viewModel, ThemeService theme)
     {
-        public SettingsWindow(SettingsViewModel viewModel, ThemeService theme)
+        InitializeComponent();
+        DataContext = _viewModel = viewModel;
+        theme.Attach(this);
+        MouseLeftButtonDown += (_, e) => this.TryDragMove(e);
+    }
+
+    /// <summary>Shows the window centered in the work area and brings it to the front.</summary>
+    public void ShowCentered()
+    {
+        if (!IsVisible)
         {
-            InitializeComponent();
-            DataContext = viewModel;
-            theme.Attach(this);
-            MouseLeftButtonDown += OnMouseLeftButtonDown;
+            Show();
         }
 
-        /// <summary>Shows the window centered in the work area and brings it to the front.</summary>
-        public void ShowCentered()
+        // SizeToContent sets the height only once the window has been laid out.
+        UpdateLayout();
+        var workArea = SystemParameters.WorkArea;
+        Left = workArea.Left + (workArea.Width - ActualWidth) / 2;
+        Top = workArea.Top + (workArea.Height - ActualHeight) / 2;
+        Activate();
+    }
+
+    /// <summary>
+    /// A closed drop-down ignores the mouse wheel, so scrolling the page never changes a setting by
+    /// accident. The wheel is passed on to the parent, so the page scrolls as it would anywhere else.
+    /// </summary>
+    private void OnComboBoxPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ComboBox { IsDropDownOpen: false } comboBox) return;
+
+        e.Handled = true;
+        if (VisualTreeHelper.GetParent(comboBox) is UIElement parent)
         {
-            if (!IsVisible)
+            parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
             {
-                Show();
-            }
-
-            // SizeToContent sets the height only once the window has been laid out.
-            UpdateLayout();
-            var workArea = SystemParameters.WorkArea;
-            Left = workArea.Left + (workArea.Width - ActualWidth) / 2;
-            Top = workArea.Top + (workArea.Height - ActualHeight) / 2;
-            Activate();
+                RoutedEvent = MouseWheelEvent,
+                Source = comboBox
+            });
         }
+    }
 
-        private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ButtonState == MouseButtonState.Pressed)
-            {
-                DragMove();
-            }
-        }
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Hide();
 
-        /// <summary>
-        /// A closed drop-down ignores the mouse wheel, so scrolling the page never changes a setting by
-        /// accident. The wheel is passed on to the parent, so the page scrolls as it would anywhere else.
-        /// </summary>
-        private void OnComboBoxPreviewMouseWheel(object sender, MouseWheelEventArgs e)
-        {
-            if (sender is not ComboBox { IsDropDownOpen: false } comboBox) return;
+    // The view model reports failures in its status text, so these handlers never throw.
+    private async void OnSaveClaudeSessionKeyClick(object sender, RoutedEventArgs e)
+        => await SaveSecretAsync(ClaudeSessionKeyBox, _viewModel.SaveClaudeSessionKeyAsync, clear: false);
 
-            e.Handled = true;
-            if (VisualTreeHelper.GetParent(comboBox) is UIElement parent)
-            {
-                parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
-                {
-                    RoutedEvent = MouseWheelEvent,
-                    Source = comboBox
-                });
-            }
-        }
+    private async void OnClearClaudeSessionKeyClick(object sender, RoutedEventArgs e)
+        => await SaveSecretAsync(ClaudeSessionKeyBox, _viewModel.SaveClaudeSessionKeyAsync, clear: true);
 
-        private void OnCloseClick(object sender, RoutedEventArgs e)
-        {
-            Hide();
-        }
+    private async void OnSaveClaudeAdminKeyClick(object sender, RoutedEventArgs e)
+        => await SaveSecretAsync(ClaudeAdminKeyBox, _viewModel.SaveClaudeAdminKeyAsync, clear: false);
 
-        private async void OnSaveClaudeSessionKeyClick(object sender, RoutedEventArgs e)
-        {
-            if (DataContext is SettingsViewModel viewModel)
-            {
-                await viewModel.SaveClaudeSessionKeyAsync(ClaudeSessionKeyBox.Password);
-                ClaudeSessionKeyBox.Clear();
-            }
-        }
+    private async void OnClearClaudeAdminKeyClick(object sender, RoutedEventArgs e)
+        => await SaveSecretAsync(ClaudeAdminKeyBox, _viewModel.SaveClaudeAdminKeyAsync, clear: true);
 
-        private async void OnClearClaudeSessionKeyClick(object sender, RoutedEventArgs e)
-        {
-            if (DataContext is SettingsViewModel viewModel)
-            {
-                await viewModel.SaveClaudeSessionKeyAsync(string.Empty);
-                ClaudeSessionKeyBox.Clear();
-            }
-        }
-
-        private async void OnSaveClaudeAdminKeyClick(object sender, RoutedEventArgs e)
-        {
-            if (DataContext is SettingsViewModel viewModel)
-            {
-                await viewModel.SaveClaudeAdminKeyAsync(ClaudeAdminKeyBox.Password);
-                ClaudeAdminKeyBox.Clear();
-            }
-        }
-
-        private async void OnClearClaudeAdminKeyClick(object sender, RoutedEventArgs e)
-        {
-            if (DataContext is SettingsViewModel viewModel)
-            {
-                await viewModel.SaveClaudeAdminKeyAsync(string.Empty);
-                ClaudeAdminKeyBox.Clear();
-            }
-        }
+    /// <summary>Saves the box's content (or clears the secret) and empties the box, so the secret never stays on screen.</summary>
+    private static async Task SaveSecretAsync(PasswordBox box, Func<string, Task> save, bool clear)
+    {
+        await save(clear ? string.Empty : box.Password);
+        box.Clear();
     }
 }

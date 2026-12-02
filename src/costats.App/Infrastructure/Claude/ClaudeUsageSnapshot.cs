@@ -1,5 +1,6 @@
 namespace costats.Infrastructure.Claude;
 
+/// <summary>Which live source produced a quota snapshot.</summary>
 public enum ClaudeDataSource
 {
     OAuth,
@@ -53,11 +54,7 @@ public sealed record ClaudeCloudCredits(
 /// Saved "Reset for free" limit resets ("cedar_ember"), one entry per available reset,
 /// sorted by expiry (resets without an expiry last).
 /// </summary>
-public sealed record ClaudeResetCredits(IReadOnlyList<DateTimeOffset?> Expirations)
-{
-    public int Count => Expirations.Count;
-    public DateTimeOffset? NextExpiry => Expirations.FirstOrDefault(e => e.HasValue);
-}
+public sealed record ClaudeResetCredits(IReadOnlyList<DateTimeOffset?> Expirations);
 
 public sealed record ClaudeBillingDate(DateTimeOffset Date, bool IsDateOnly);
 

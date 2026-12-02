@@ -9,6 +9,8 @@
     <RootNamespace>costats.App</RootNamespace>
     <AssemblyName>costats.App</AssemblyName>
     <ApplicationIcon>Resources\tray-icon.ico</ApplicationIcon>
+    <!-- LibraryImport (source-generated P/Invoke, see Infrastructure/Windows/NativeMethods.cs) emits unsafe code -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
     <!-- App metadata -->
     <Product>costats</Product>
@@ -26,10 +28,9 @@
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <!-- ReadyToRun would add precompiled code to every assembly; startup time does not matter for a tray app -->
     <PublishReadyToRun>false</PublishReadyToRun>
-    <DebugType>embedded</DebugType>
     <PublishDocumentationFile>false</PublishDocumentationFile>
     <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
-    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <!-- DebugType=embedded and no PDBs in publish output come from src/Directory.Build.props -->
   </PropertyGroup>
 
   <ItemGroup>

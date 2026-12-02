@@ -3,68 +3,76 @@ using costats.Application.Settings;
 
 namespace costats.Infrastructure.Settings;
 
-/// <summary>Loads and saves <see cref="AppSettings"/> as <c>%LOCALAPPDATA%\costats\settings.json</c>.</summary>
+/// <summary>
+/// Loads and saves <see cref="AppSettings"/> as <c>%LOCALAPPDATA%\costats\settings.json</c>.
+/// Saves run one at a time and replace the file atomically, so quick successive changes in the
+/// settings window never interleave and the last one always wins.
+/// </summary>
 public sealed class JsonSettingsStore
 {
-    private readonly JsonSerializerOptions _serializerOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true
     };
 
+    private readonly string _path;
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
+
+    /// <param name="path">The settings file; defaults to <c>%LOCALAPPDATA%\costats\settings.json</c>.</param>
+    public JsonSettingsStore(string? path = null)
+    {
+        _path = path ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "costats", "settings.json");
+    }
+
     public async Task<AppSettings> LoadAsync(CancellationToken cancellationToken)
     {
-        var path = GetSettingsPath();
-        if (!File.Exists(path))
+        if (!File.Exists(_path))
         {
             return new AppSettings();
         }
 
-        await using var stream = File.OpenRead(path);
         try
         {
-            var settings = await JsonSerializer.DeserializeAsync<AppSettings>(stream, _serializerOptions, cancellationToken)
+            await using var stream = File.OpenRead(_path);
+            var settings = await JsonSerializer.DeserializeAsync<AppSettings>(stream, SerializerOptions, cancellationToken)
                 .ConfigureAwait(false);
             return settings ?? new AppSettings();
         }
         catch (JsonException)
         {
-            BackupCorruptSettings(path);
+            BackupCorruptSettings();
             return new AppSettings();
         }
     }
 
     public async Task SaveAsync(AppSettings settings, CancellationToken cancellationToken)
     {
-        var path = GetSettingsPath();
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-
-        await using var stream = File.Create(path);
-        await JsonSerializer.SerializeAsync(stream, settings, _serializerOptions, cancellationToken)
-            .ConfigureAwait(false);
+        await _saveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await AtomicFile.WriteAsync(
+                _path,
+                (stream, token) => JsonSerializer.SerializeAsync(stream, settings, SerializerOptions, token),
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _saveGate.Release();
+        }
     }
 
-    private static string GetSettingsPath()
-    {
-        var basePath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(basePath, "costats", "settings.json");
-    }
-
-    private static void BackupCorruptSettings(string path)
+    /// <summary>Keeps an unreadable file as <c>settings.bad.json</c> before defaults overwrite it.</summary>
+    private void BackupCorruptSettings()
     {
         try
         {
-            var directory = Path.GetDirectoryName(path);
-            if (string.IsNullOrEmpty(directory))
-            {
-                return;
-            }
-
-            var backupPath = Path.Combine(directory, "settings.bad.json");
-            File.Copy(path, backupPath, true);
+            File.Copy(_path, Path.Combine(Path.GetDirectoryName(_path)!, "settings.bad.json"), overwrite: true);
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Ignore backup failures.
+            // Without a backup the defaults still load.
         }
     }
 }

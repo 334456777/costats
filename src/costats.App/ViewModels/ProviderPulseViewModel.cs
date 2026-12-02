@@ -5,6 +5,8 @@ namespace costats.App.ViewModels;
 /// <summary>What the widget shows for one reading. A new instance is built on every refresh.</summary>
 public sealed class ProviderPulseViewModel
 {
+    private const string NoValue = "--";
+
     public string StatusSummary { get; init; } = "暂无数据";
 
     /// <summary>The account email, or the whole header line (a long error is cut off) when there is none.</summary>
@@ -30,13 +32,13 @@ public sealed class ProviderPulseViewModel
     public bool HasQuotas => HasLanes || HasExtraUsage;
 
     // Cost and tokens from local Claude Code transcripts
-    public string TodayCostText { get; init; } = "--";
+    public string TodayCostText { get; init; } = NoValue;
 
-    public string TodayTokensText { get; init; } = "--";
+    public string TodayTokensText { get; init; } = NoValue;
 
-    public string MonthCostText { get; init; } = "--";
+    public string MonthCostText { get; init; } = NoValue;
 
-    public string MonthTokensText { get; init; } = "--";
+    public string MonthTokensText { get; init; } = NoValue;
 
     /// <summary>Credits, renewal, Admin API spend, top projects.</summary>
     public IReadOnlyList<DetailRowViewModel> Details { get; init; } = [];
@@ -65,9 +67,11 @@ public sealed class ProviderPulseViewModel
     {
         var at = now ?? DateTimeOffset.UtcNow;
         var usage = reading.Usage;
-        var consumption = usage?.Consumption;
-        var hasCost = consumption is not null
-            && (consumption.TodayTokens.TotalConsumed > 0 || consumption.RollingWindowTokens.TotalConsumed > 0);
+        // Local transcripts with no tokens at all show dashes rather than "$0.00".
+        var cost = usage?.Consumption is { } c
+            && (c.TodayTokens.TotalConsumed > 0 || c.RollingWindowTokens.TotalConsumed > 0)
+                ? c
+                : null;
         var (extraLabel, extraProgress, extraBar) = ExtraUsage(usage?.SpendingBucket, at);
 
         return new ProviderPulseViewModel
@@ -82,10 +86,10 @@ public sealed class ProviderPulseViewModel
             ExtraUsageLabel = extraLabel,
             ExtraUsageProgress = extraProgress,
             HasExtraUsageBar = extraBar,
-            TodayCostText = hasCost ? UsageFormatter.FormatCurrency(consumption!.TodayCostUsd) : "--",
-            TodayTokensText = hasCost ? UsageFormatter.FormatTokenCount(consumption!.TodayTokens.TotalConsumed) : "--",
-            MonthCostText = hasCost ? UsageFormatter.FormatCurrency(consumption!.RollingWindowCostUsd) : "--",
-            MonthTokensText = hasCost ? UsageFormatter.FormatTokenCount(consumption!.RollingWindowTokens.TotalConsumed) : "--",
+            TodayCostText = cost is null ? NoValue : UsageFormatter.FormatCurrency(cost.TodayCostUsd),
+            TodayTokensText = cost is null ? NoValue : UsageFormatter.FormatTokenCount(cost.TodayTokens.TotalConsumed),
+            MonthCostText = cost is null ? NoValue : UsageFormatter.FormatCurrency(cost.RollingWindowCostUsd),
+            MonthTokensText = cost is null ? NoValue : UsageFormatter.FormatTokenCount(cost.RollingWindowTokens.TotalConsumed),
             Details = usage?.Details.Select(DetailRowViewModel.From).ToList() ?? [],
             // Without usage the header line already shows the error.
             ErrorText = usage is not null ? reading.Error ?? string.Empty : string.Empty,

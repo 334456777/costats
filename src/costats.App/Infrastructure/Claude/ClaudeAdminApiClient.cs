@@ -1,5 +1,4 @@
 using System.Globalization;
-using costats.Application;
 using System.Net;
 using System.Text.Json;
 using costats.Core.Pulse;
@@ -15,6 +14,7 @@ public sealed class ClaudeAdminApiClient
     private const string BaseUrl = "https://api.anthropic.com/v1/organizations";
     private const int DailyBuckets = 31;
     private const int MaxPages = 10;
+    private const string ServiceName = "Claude 管理 API";
 
     private readonly HttpClient _http;
 
@@ -84,10 +84,7 @@ public sealed class ClaudeAdminApiClient
                     cost[day] = cost.GetValueOrDefault(day) + dollars;
                     if (includeWorkspaces)
                     {
-                        var workspace = result.TryGetProperty("workspace_id", out var ws) && ws.ValueKind == JsonValueKind.String
-                            && !string.IsNullOrWhiteSpace(ws.GetString())
-                            ? ws.GetString()!.Trim()
-                            : "默认";
+                        var workspace = result.GetTrimmedString("workspace_id") ?? "默认";
                         workspaces[workspace] = workspaces.GetValueOrDefault(workspace) + dollars;
                     }
                 }
@@ -101,12 +98,15 @@ public sealed class ClaudeAdminApiClient
                 foreach (var result in results)
                 {
                     var total = SaturatingMath.Add(
-                        Long(result, "uncached_input_tokens"),
-                        Long(result, "cache_read_input_tokens"),
-                        Long(result, "output_tokens"));
-                    if (result.TryGetProperty("cache_creation", out var creation) && creation.ValueKind == JsonValueKind.Object)
+                        result.GetTokenCount("uncached_input_tokens"),
+                        result.GetTokenCount("cache_read_input_tokens"),
+                        result.GetTokenCount("output_tokens"));
+                    if (result.TryGetProperty("cache_creation", out var creation))
                     {
-                        total = SaturatingMath.Add(total, Long(creation, "ephemeral_1h_input_tokens"), Long(creation, "ephemeral_5m_input_tokens"));
+                        total = SaturatingMath.Add(
+                            total,
+                            creation.GetTokenCount("ephemeral_1h_input_tokens"),
+                            creation.GetTokenCount("ephemeral_5m_input_tokens"));
                     }
 
                     tokens[day] = SaturatingMath.Add(tokens.GetValueOrDefault(day), total);
@@ -145,35 +145,19 @@ public sealed class ClaudeAdminApiClient
             request.Headers.TryAddWithoutValidation("User-Agent", "costats");
             ClaudeHttp.AcceptJson(request);
 
-            HttpResponseMessage response;
-            try
+            using var response = await ClaudeHttp.SendAsync(_http, request, ServiceName, cancellationToken).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK)
             {
-                response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            }
-            catch (HttpRequestException ex)
-            {
-                throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Network("Claude 管理 API", ex), ex);
-            }
-            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Timeout("Claude 管理 API"), ex);
+                var status = (int)response.StatusCode;
+                throw response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                    ? new ClaudeFetchException(ClaudeFetchErrorKind.Unauthorized, $"管理 API 密钥无效或权限不足（HTTP {status}）。") { HttpStatus = status }
+                    : new ClaudeFetchException(ClaudeFetchErrorKind.Server, $"Claude 管理 API 的 {endpoint} 接口返回错误（HTTP {status}）。") { HttpStatus = status };
             }
 
-            using (response)
-            {
-                var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                if (response.StatusCode != HttpStatusCode.OK)
-                {
-                    var status = (int)response.StatusCode;
-                    throw response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                        ? new ClaudeFetchException(ClaudeFetchErrorKind.Unauthorized, $"管理 API 密钥无效或权限不足（HTTP {status}）。") { HttpStatus = status }
-                        : new ClaudeFetchException(ClaudeFetchErrorKind.Server, $"Claude 管理 API 的 {endpoint} 接口返回错误（HTTP {status}）。") { HttpStatus = status };
-                }
-
-                pages.Add(body);
-                nextPage = NextPage(body);
-                if (nextPage is null) break;
-            }
+            pages.Add(body);
+            nextPage = NextPage(body);
+            if (nextPage is null) break;
         }
 
         return pages;
@@ -185,9 +169,9 @@ public sealed class ClaudeAdminApiClient
         {
             using var document = JsonDocument.Parse(body);
             var root = document.RootElement;
-            return root.TryGetProperty("has_more", out var more) && more.ValueKind == JsonValueKind.True
-                && root.TryGetProperty("next_page", out var next) && next.ValueKind == JsonValueKind.String
-                ? next.GetString()
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("has_more", out var more) && more.ValueKind == JsonValueKind.True
+                ? root.GetStringOrNull("next_page")
                 : null;
         }
         catch (JsonException)
@@ -211,23 +195,28 @@ public sealed class ClaudeAdminApiClient
         var buckets = new List<(DateOnly, List<JsonElement>)>();
         using (document)
         {
-            if (!document.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("data", out var data)
+                || data.ValueKind != JsonValueKind.Array)
             {
                 return buckets;
             }
 
             foreach (var bucket in data.EnumerateArray())
             {
-                if (!bucket.TryGetProperty("starting_at", out var startElement)
-                    || !ClaudeUsageParser.TryParseIso(startElement.GetString(), out var startAt))
+                if (!ClaudeUsageParser.TryParseIso(bucket.GetStringOrNull("starting_at"), out var startAt))
                 {
                     continue;
                 }
 
+                // Only objects are kept, so the readers above can look up properties without checking.
                 var results = new List<JsonElement>();
                 if (bucket.TryGetProperty("results", out var resultArray) && resultArray.ValueKind == JsonValueKind.Array)
                 {
-                    results.AddRange(resultArray.EnumerateArray().Select(r => r.Clone()));
+                    results.AddRange(resultArray.EnumerateArray()
+                        .Where(r => r.ValueKind == JsonValueKind.Object)
+                        .Select(r => r.Clone()));
                 }
 
                 buckets.Add((DateOnly.FromDateTime(startAt.UtcDateTime), results));
@@ -235,14 +224,6 @@ public sealed class ClaudeAdminApiClient
         }
 
         return buckets;
-    }
-
-    private static long Long(JsonElement element, string key)
-    {
-        if (!element.TryGetProperty(key, out var value) || value.ValueKind != JsonValueKind.Number) return 0;
-        if (value.TryGetInt64(out var l)) return SaturatingMath.NonNegative(l);
-        var d = value.GetDouble();
-        return double.IsFinite(d) && d > 0 ? (d >= long.MaxValue ? long.MaxValue : (long)d) : 0;
     }
 
     private static string Rfc3339(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T00:00:00Z";

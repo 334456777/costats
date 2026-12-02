@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using costats.Core.Pulse;
 
 namespace costats.Infrastructure.Claude;
 
@@ -138,7 +139,7 @@ public static partial class ClaudePricing
         var write5m = cacheWrite - write1h;
 
         // Nonnegative components that overflow necessarily exceed any threshold.
-        var prompt = Core.Pulse.SaturatingMath.Add(input, cacheRead, cacheWrite);
+        var prompt = SaturatingMath.Add(input, cacheRead, cacheWrite);
         var longContext = rates.Threshold is { } threshold && prompt > threshold;
 
         var inputRate = longContext ? rates.InputAbove ?? rates.Input : rates.Input;

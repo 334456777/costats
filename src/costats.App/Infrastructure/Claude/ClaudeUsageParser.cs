@@ -11,8 +11,8 @@ namespace costats.Infrastructure.Claude;
 /// </summary>
 public static class ClaudeUsageParser
 {
-    public const int MaxResetCount = 50;
-    public const int MaxResetGrantRecords = 200;
+    private const int MaxResetCount = 50;
+    private const int MaxResetGrantRecords = 200;
 
     private static readonly string[] RoutineKeys =
     [
@@ -38,7 +38,12 @@ public static class ClaudeUsageParser
     }
 
     /// <summary>Raw extra-usage block; amounts are still in minor units (cents).</summary>
-    public sealed record ExtraUsageRaw(bool? IsEnabled, double UsedCents, double LimitCents, string Currency);
+    public sealed record ExtraUsageRaw(bool? IsEnabled, double UsedCents, double LimitCents, string Currency)
+    {
+        /// <summary>The spend in currency units: <c>extra_usage</c> amounts are always cents.</summary>
+        public ClaudeExtraUsage ToExtraUsage(bool isSpendLimit, string? currency = null)
+            => new((decimal)UsedCents / 100m, (decimal)LimitCents / 100m, currency ?? Currency, isSpendLimit);
+    }
 
     public static ParsedUsage Parse(string json, DateTimeOffset now)
     {
@@ -106,11 +111,8 @@ public static class ClaudeUsageParser
         var limit = NumberOrNumericString(block, "monthly_limit") ?? NumberOrNumericString(block, "monthly_credit_limit");
         if (used is null || limit is null || used < 0 || limit < 0) return null;
 
-        var currency = block.TryGetProperty("currency", out var c) && c.ValueKind == JsonValueKind.String
-            ? c.GetString()?.Trim()
-            : null;
-
-        return new ExtraUsageRaw(enabled, used.Value, limit.Value, string.IsNullOrEmpty(currency) ? "USD" : currency.ToUpperInvariant());
+        var currency = block.GetTrimmedString("currency")?.ToUpperInvariant() ?? "USD";
+        return new ExtraUsageRaw(enabled, used.Value, limit.Value, currency);
     }
 
     /// <summary>
@@ -198,7 +200,7 @@ public static class ClaudeUsageParser
         foreach (var entry in limits.EnumerateArray())
         {
             if (entry.ValueKind != JsonValueKind.Object) continue;
-            if (String(entry, "group") != "weekly" || String(entry, "kind") != "weekly_scoped") continue;
+            if (entry.GetStringOrNull("group") != "weekly" || entry.GetStringOrNull("kind") != "weekly_scoped") continue;
             if (Number(entry, "percent") is not { } percent) continue;
 
             JsonElement model = default;
@@ -208,9 +210,9 @@ public static class ClaudeUsageParser
                 && model.ValueKind == JsonValueKind.Object;
             if (!hasModel) continue;
 
-            var name = String(model, "display_name")?.Trim();
-            if (string.IsNullOrEmpty(name)) continue;
-            var modelId = String(model, "id")?.Trim();
+            var name = model.GetTrimmedString("display_name");
+            if (name is null) continue;
+            var modelId = model.GetTrimmedString("id");
             if (IsAllModels(modelId, name)) continue;
 
             var slug = Slug(string.IsNullOrEmpty(modelId) ? name : modelId);
@@ -219,7 +221,7 @@ public static class ClaudeUsageParser
             var id = $"claude-weekly-scoped-{slug}";
             if (!seen.Add(id)) continue;
 
-            DateTimeOffset? resetsAt = TryParseIso(String(entry, "resets_at"), out var reset) ? reset : null;
+            DateTimeOffset? resetsAt = TryParseIso(entry.GetStringOrNull("resets_at"), out var reset) ? reset : null;
             result.Add(new ClaudeNamedWindow(id, $"仅 {name}", new ClaudeRateWindow(percent, resetsAt)));
         }
 
@@ -248,20 +250,16 @@ public static class ClaudeUsageParser
         return builder.ToString().Trim('-');
     }
 
+    /// <summary>Parses an ISO 8601 timestamp; one without an offset is taken as UTC.</summary>
     public static bool TryParseIso(string? text, out DateTimeOffset value)
     {
         value = default;
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        if (!DateTimeOffset.TryParse(
+        return !string.IsNullOrWhiteSpace(text)
+            && DateTimeOffset.TryParse(
                 text.Trim(),
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out value))
-        {
-            return false;
-        }
-
-        return true;
+                out value);
     }
 
     private static bool IsAllModels(string? modelId, string modelName)
@@ -310,7 +308,7 @@ public static class ClaudeUsageParser
     {
         if (block.ValueKind != JsonValueKind.Object) return null;
         if (Number(block, "utilization") is not { } utilization) return null;
-        DateTimeOffset? resetsAt = TryParseIso(String(block, "resets_at"), out var reset) ? reset : null;
+        DateTimeOffset? resetsAt = TryParseIso(block.GetStringOrNull("resets_at"), out var reset) ? reset : null;
         return new ClaudeRateWindow(Math.Clamp(utilization, 0, 100), resetsAt);
     }
 
@@ -346,7 +344,4 @@ public static class ClaudeUsageParser
             _ => null
         };
     }
-
-    private static string? String(JsonElement element, string key)
-        => element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }

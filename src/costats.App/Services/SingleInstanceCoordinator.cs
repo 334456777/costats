@@ -1,22 +1,24 @@
-using System.IO;
 using System.IO.Pipes;
 using System.Security.Principal;
 using Serilog;
 
 namespace costats.App.Services;
 
+/// <summary>
+/// Keeps one costats per user: the first instance owns a named mutex and listens on a named pipe;
+/// a later instance sends it an <see cref="ActivationMessage"/> instead of starting.
+/// </summary>
 public sealed class SingleInstanceCoordinator : IDisposable
 {
     private readonly Mutex _mutex;
-    private readonly CancellationTokenSource _cts = new();
-    private Task? _listenerTask;
+    private readonly CancellationTokenSource _stop = new();
+    private Task? _listener;
 
     public SingleInstanceCoordinator(string appId)
     {
         var sid = WindowsIdentity.GetCurrent().User?.Value ?? "default";
         PipeName = $"{appId}.pipe.{sid}";
-        var mutexName = $"Global\\{appId}.mutex.{sid}";
-        _mutex = new Mutex(true, mutexName, out var createdNew);
+        _mutex = new Mutex(initiallyOwned: true, $"Global\\{appId}.mutex.{sid}", out var createdNew);
         IsPrimary = createdNew;
     }
 
@@ -24,82 +26,35 @@ public sealed class SingleInstanceCoordinator : IDisposable
 
     public string PipeName { get; }
 
-    public Task StartListenerAsync(Func<ActivationMessage, Task> onActivation, CancellationToken cancellationToken)
+    /// <summary>Starts listening in the background for activation messages from later instances (primary only).</summary>
+    public void StartListener(Func<ActivationMessage, Task> onActivation)
     {
-        if (!IsPrimary)
+        if (IsPrimary && _listener is null)
         {
-            return Task.CompletedTask;
+            _listener = Task.Run(() => ListenAsync(onActivation, _stop.Token));
         }
-
-        var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _cts.Token);
-        _listenerTask = Task.Run(async () =>
-        {
-            try
-            {
-                while (!linkedCts.IsCancellationRequested)
-                {
-                    using var server = new NamedPipeServerStream(
-                        PipeName,
-                        PipeDirection.In,
-                        1,
-                        PipeTransmissionMode.Message,
-                        PipeOptions.Asynchronous);
-
-                    try
-                    {
-                        await server.WaitForConnectionAsync(linkedCts.Token).ConfigureAwait(false);
-                        using var reader = new StreamReader(server);
-                        var line = await reader.ReadLineAsync().WaitAsync(linkedCts.Token).ConfigureAwait(false);
-                        if (!string.IsNullOrWhiteSpace(line) &&
-                            Enum.TryParse(line, ignoreCase: true, out ActivationMessage message))
-                        {
-                            await onActivation(message).ConfigureAwait(false);
-                        }
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        break;
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Warning(ex, "Named pipe listener error");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "Named pipe listener crashed");
-                throw;
-            }
-        }, linkedCts.Token);
-
-        return Task.CompletedTask;
     }
 
     public static async Task SignalPrimaryAsync(string pipeName, ActivationMessage message, TimeSpan timeout)
     {
         using var timeoutCts = new CancellationTokenSource(timeout);
-        using var client = new NamedPipeClientStream(
-            ".",
-            pipeName,
-            PipeDirection.Out,
-            PipeOptions.Asynchronous);
+        await using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous);
 
         await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
-        using var writer = new StreamWriter(client) { AutoFlush = true };
+        await using var writer = new StreamWriter(client) { AutoFlush = true };
         await writer.WriteLineAsync(message.ToString()).WaitAsync(timeoutCts.Token).ConfigureAwait(false);
     }
 
     public void Dispose()
     {
-        _cts.Cancel();
+        _stop.Cancel();
         try
         {
-            _listenerTask?.Wait(TimeSpan.FromSeconds(1));
+            _listener?.Wait(TimeSpan.FromSeconds(1));
         }
-        catch
+        catch (AggregateException)
         {
-            // Ignore shutdown failures.
+            // The listener logs its own failures.
         }
 
         if (IsPrimary)
@@ -108,13 +63,53 @@ public sealed class SingleInstanceCoordinator : IDisposable
             {
                 _mutex.ReleaseMutex();
             }
-            catch
+            catch (ApplicationException)
             {
-                // Ignore release failures.
+                // Released already, or by another thread.
             }
         }
 
         _mutex.Dispose();
-        _cts.Dispose();
+        _stop.Dispose();
+    }
+
+    private async Task ListenAsync(Func<ActivationMessage, Task> onActivation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await using var server = new NamedPipeServerStream(
+                    PipeName,
+                    PipeDirection.In,
+                    maxNumberOfServerInstances: 1,
+                    PipeTransmissionMode.Message,
+                    PipeOptions.Asynchronous);
+
+                try
+                {
+                    await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+                    using var reader = new StreamReader(server);
+                    var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                    if (Enum.TryParse(line, ignoreCase: true, out ActivationMessage message))
+                    {
+                        await onActivation(message).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Named pipe listener error");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            // Creating the pipe failed; later instances then just exit without showing the widget.
+            Log.Error(ex, "Named pipe listener stopped");
+        }
     }
 }

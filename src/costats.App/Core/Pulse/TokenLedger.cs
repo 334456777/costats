@@ -14,7 +14,6 @@ public sealed record TokenLedger
     public long CacheWriteInput { get; init; }
 
     public long TotalConsumed => SaturatingMath.Add(StandardInput, CachedInput, GeneratedOutput, CacheWriteInput);
-    public long NetInput => SaturatingMath.Add(StandardInput, CacheWriteInput); // Excludes cache reads
 
     public static TokenLedger Empty => new()
     {

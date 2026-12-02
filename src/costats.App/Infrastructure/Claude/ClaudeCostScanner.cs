@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using costats.Core.Pulse;
@@ -12,9 +11,7 @@ public sealed record ClaudeCostReport(
     ConsumptionDigest Digest,
     IReadOnlyList<ClaudeProjectCost> Projects,
     long UnpricedTokens,
-    IReadOnlyList<string> UnpricedModels,
-    DateTimeOffset? LatestActivity,
-    int FilesTracked);
+    IReadOnlyList<string> UnpricedModels);
 
 /// <summary>
 /// Incremental scanner for Claude Code transcripts (<c>projects/**/*.jsonl</c>).
@@ -163,7 +160,7 @@ public sealed class ClaudeCostScanner
     }
 
     /// <summary>Within one transcript the final cumulative streaming chunk for a key wins.</summary>
-    internal static List<UsageRow> MergeWithinFile(List<UsageRow> existing, List<UsageRow> incoming)
+    private static List<UsageRow> MergeWithinFile(List<UsageRow> existing, List<UsageRow> incoming)
     {
         var result = new List<UsageRow>(existing.Count + incoming.Count);
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -186,7 +183,7 @@ public sealed class ClaudeCostScanner
         return result;
     }
 
-    internal static List<UsageRow> ParseFile(
+    private static List<UsageRow> ParseFile(
         string path,
         long startOffset,
         bool includeUnterminatedTail,
@@ -320,35 +317,35 @@ public sealed class ClaudeCostScanner
         }
     }
 
-    internal static UsageRow? TryReadRow(JsonElement root, Dictionary<string, string> pool, string conversationFallback)
+    private static UsageRow? TryReadRow(JsonElement root, Dictionary<string, string> pool, string conversationFallback)
     {
         if (root.ValueKind != JsonValueKind.Object) return null;
-        if (Str(root, "type") != "assistant") return null;
+        if (root.GetStringOrNull("type") != "assistant") return null;
         if (!root.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object) return null;
         if (!message.TryGetProperty("usage", out var usage) || usage.ValueKind != JsonValueKind.Object) return null;
 
-        var model = Str(message, "model");
+        var model = message.GetStringOrNull("model");
         if (string.IsNullOrWhiteSpace(model) || model == "<synthetic>") return null;
-        if (!ClaudeUsageParser.TryParseIso(Str(root, "timestamp"), out var timestamp)) return null;
+        if (!ClaudeUsageParser.TryParseIso(root.GetStringOrNull("timestamp"), out var timestamp)) return null;
 
-        var input = Count(usage, "input_tokens");
-        var cacheRead = Count(usage, "cache_read_input_tokens");
-        var cacheWrite = Count(usage, "cache_creation_input_tokens");
-        var output = Count(usage, "output_tokens");
+        var input = usage.GetTokenCount("input_tokens");
+        var cacheRead = usage.GetTokenCount("cache_read_input_tokens");
+        var cacheWrite = usage.GetTokenCount("cache_creation_input_tokens");
+        var output = usage.GetTokenCount("output_tokens");
         long cacheWrite1h = 0;
         if (usage.TryGetProperty("cache_creation", out var creation) && creation.ValueKind == JsonValueKind.Object)
         {
-            cacheWrite1h = Count(creation, "ephemeral_1h_input_tokens");
-            var write5m = Count(creation, "ephemeral_5m_input_tokens");
+            cacheWrite1h = creation.GetTokenCount("ephemeral_1h_input_tokens");
+            var write5m = creation.GetTokenCount("ephemeral_5m_input_tokens");
             // Some records only carry the split; never let the total fall below its parts.
             cacheWrite = Math.Max(cacheWrite, SaturatingMath.Add(cacheWrite1h, write5m));
         }
 
         if (input == 0 && cacheRead == 0 && cacheWrite == 0 && output == 0) return null;
 
-        var messageId = Str(message, "id");
-        var requestId = Str(root, "requestId") ?? Str(root, "request_id");
-        var sessionId = Str(root, "sessionId") ?? Str(root, "session_id");
+        var messageId = message.GetStringOrNull("id");
+        var requestId = root.GetStringOrNull("requestId") ?? root.GetStringOrNull("request_id");
+        var sessionId = root.GetStringOrNull("sessionId") ?? root.GetStringOrNull("session_id");
         string? key = null;
         if (!string.IsNullOrEmpty(messageId) && !string.IsNullOrEmpty(requestId))
         {
@@ -370,12 +367,12 @@ public sealed class ClaudeCostScanner
             CacheWrite1h = cacheWrite1h,
             Output = output,
             Conversation = Intern(pool, string.IsNullOrWhiteSpace(sessionId) ? conversationFallback : sessionId),
-            Project = Str(root, "cwd") is { Length: > 0 } cwd ? Intern(pool, cwd) : null,
+            Project = root.GetStringOrNull("cwd") is { Length: > 0 } cwd ? Intern(pool, cwd) : null,
             Sidechain = root.TryGetProperty("isSidechain", out var side) && side.ValueKind == JsonValueKind.True
         };
     }
 
-    internal static ClaudeCostReport BuildReport(
+    private static ClaudeCostReport BuildReport(
         IReadOnlyDictionary<string, CachedFile> files,
         DateOnly localToday,
         long windowStartMs,
@@ -406,7 +403,6 @@ public sealed class ClaudeCostScanner
         var conversationCost = new Dictionary<string, (decimal Cost, long Tokens)>(StringComparer.Ordinal);
         var unpricedModels = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         long unpricedTokens = 0;
-        long latestMs = 0;
 
         foreach (var row in chosen.Values.Concat(unkeyed))
         {
@@ -426,8 +422,6 @@ public sealed class ClaudeCostScanner
             var slice = slices.GetValueOrDefault((day, model));
             slice.Add(row, cost ?? 0m);
             slices[(day, model)] = slice;
-
-            latestMs = Math.Max(latestMs, row.TimestampMs);
 
             // A conversation's project is its first working directory, preferring parent transcripts.
             var conv = row.Conversation ?? "unknown";
@@ -478,13 +472,7 @@ public sealed class ClaudeCostScanner
             .ThenByDescending(p => p.Tokens)
             .ToList();
 
-        return new ClaudeCostReport(
-            digest,
-            projects,
-            unpricedTokens,
-            unpricedModels.ToList(),
-            latestMs > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(latestMs) : null,
-            files.Count);
+        return new ClaudeCostReport(digest, projects, unpricedTokens, unpricedModels.ToList());
     }
 
     private static string ProjectName(string? cwd)
@@ -528,19 +516,6 @@ public sealed class ClaudeCostScanner
             return [];
         }
     }
-
-    /// <summary>Token count as a non-negative long; huge or fractional numbers clamp instead of throwing.</summary>
-    private static long Count(JsonElement element, string key)
-    {
-        if (!element.TryGetProperty(key, out var value) || value.ValueKind != JsonValueKind.Number) return 0;
-        if (value.TryGetInt64(out var l)) return SaturatingMath.NonNegative(l);
-        var d = value.GetDouble();
-        if (!double.IsFinite(d)) return d > 0 ? long.MaxValue : 0;
-        return d <= 0 ? 0 : d >= long.MaxValue ? long.MaxValue : (long)d;
-    }
-
-    private static string? Str(JsonElement element, string key)
-        => element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static string Intern(Dictionary<string, string> pool, string value)
     {
@@ -588,16 +563,10 @@ public sealed class ClaudeCostScanner
     private void SaveCache()
     {
         if (_cachePath is null || _files is null) return;
+        var cache = new CostCache { Version = CacheVersion, Files = _files };
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_cachePath)!);
-            var temp = _cachePath + ".tmp";
-            using (var stream = File.Create(temp))
-            {
-                JsonSerializer.Serialize(stream, new CostCache { Version = CacheVersion, Files = _files }, CostCacheJsonContext.Default.CostCache);
-            }
-
-            File.Move(temp, _cachePath, overwrite: true);
+            AtomicFile.Write(_cachePath, stream => JsonSerializer.Serialize(stream, cache, CostCacheJsonContext.Default.CostCache));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

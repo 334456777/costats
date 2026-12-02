@@ -93,8 +93,8 @@ public class ClaudeUsageParserTests
 
         // 2 (started, unexpired) + 1 (no bounds); paused, future, expired and malformed grants are dropped.
         var resets = usage.ResetCredits!;
-        Assert.Equal(3, resets.Count);
-        Assert.Equal(new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero), resets.NextExpiry);
+        Assert.Equal(3, resets.Expirations.Count);
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero), resets.Expirations[0]);
         Assert.Null(resets.Expirations[^1]); // no-expiry resets sort last
     }
 
@@ -142,7 +142,7 @@ public class ClaudeUsageParserTests
     [Fact]
     public void OAuthExtraUsageIsConvertedFromCents()
     {
-        var credentials = new ClaudeCredentials("t", null, null, ["user:profile"], "max", "default_claude_max_20x");
+        var credentials = new ClaudeCredentials("t", null, ["user:profile"], "max", "default_claude_max_20x");
         var snapshot = ClaudeOAuthClient.Map(ClaudeUsageParser.Parse(FullPayload, Now), credentials, Now);
 
         Assert.Equal(12.34m, snapshot.ExtraUsage!.Used);
@@ -156,7 +156,7 @@ public class ClaudeUsageParserTests
     [Fact]
     public void AccountWithoutAnyLimitsIsReportedAsUnavailable()
     {
-        var credentials = new ClaudeCredentials("t", null, null, [], null, null);
+        var credentials = new ClaudeCredentials("t", null, [], null, null);
         var ex = Assert.Throws<ClaudeFetchException>(() =>
             ClaudeOAuthClient.Map(ClaudeUsageParser.Parse("""{ "five_hour": null, "seven_day": null }""", Now), credentials, Now));
         Assert.Equal(ClaudeFetchErrorKind.QuotaUnavailable, ex.Kind);
@@ -165,7 +165,7 @@ public class ClaudeUsageParserTests
     [Fact]
     public void SpendOnlyAccountUsesSpendLimit()
     {
-        var credentials = new ClaudeCredentials("t", null, null, [], "enterprise", null);
+        var credentials = new ClaudeCredentials("t", null, [], "enterprise", null);
         var snapshot = ClaudeOAuthClient.Map(
             ClaudeUsageParser.Parse("""{ "extra_usage": { "is_enabled": true, "monthly_limit": 100000, "used_credits": 2500 } }""", Now),
             credentials,
