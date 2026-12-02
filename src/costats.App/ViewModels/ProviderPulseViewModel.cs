@@ -98,7 +98,7 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
     [ObservableProperty]
     private bool hasExtraLanes;
 
-    // Detail rows (reset credits, cloud credits, renewal, Admin API spend, projects, status)
+    // Detail rows (reset credits, cloud credits, renewal, Admin API spend, projects)
     [ObservableProperty]
     private IReadOnlyList<DetailRowViewModel> details = [];
 
@@ -111,6 +111,17 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
 
     [ObservableProperty]
     private bool hasError;
+
+    // status.claude.com incident, shown in the widget's last card while the service is degraded
+    [ObservableProperty]
+    private string serviceStatusText = string.Empty;
+
+    /// <summary>"Warning", or "Critical" for major and critical incidents.</summary>
+    [ObservableProperty]
+    private string serviceStatusTone = "Warning";
+
+    [ObservableProperty]
+    private bool hasServiceIssue;
 
     public static ProviderPulseViewModel FromReading(ProviderReading reading, string providerId, string displayNameFallback)
     {
@@ -274,6 +285,13 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
         {
             vm.ErrorText = error;
             vm.HasError = true;
+        }
+
+        if (reading.Health is { IsDegraded: true } health)
+        {
+            vm.ServiceStatusText = string.IsNullOrEmpty(health.Description) ? health.Indicator : health.Description;
+            vm.ServiceStatusTone = health.Indicator is "major" or "critical" ? "Critical" : "Warning";
+            vm.HasServiceIssue = true;
         }
     }
 

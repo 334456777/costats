@@ -187,16 +187,6 @@ public static class ClaudeReadingBuilder
             }
         }
 
-        if (input.Health is { IsDegraded: true } health)
-        {
-            details.Insert(0, new DetailRow(
-                "claude-status",
-                "Claude status",
-                string.IsNullOrEmpty(health.Description) ? health.Indicator : health.Description,
-                ClaudeStatusPageClient.StatusPageUrl,
-                Tone: health.Indicator is "major" or "critical" ? DetailTone.Critical : DetailTone.Warning));
-        }
-
         var session = snapshot?.Session;
         var weekly = snapshot?.Weekly;
         var usage = new UsagePulse(

@@ -165,7 +165,7 @@
                     </Grid>
                 </Border>
 
-                <!-- Status, credits, renewal, Admin API spend, top projects -->
+                <!-- Credits, renewal, Admin API spend, top projects -->
                 <Border Style="{StaticResource Card}" Visibility="{Binding HasDetails, Converter={StaticResource BoolToVisibilityConverter}}">
                     <ItemsControl ItemsSource="{Binding Details}">
                         <ItemsControl.ItemTemplate>
@@ -196,6 +196,28 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                </Border>
+
+                <!-- status.claude.com incident, only while the service is degraded; opens the status page -->
+                <Border Style="{StaticResource Card}" Visibility="{Binding HasServiceIssue, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" TextTrimming="CharacterEllipsis" Margin="8,0,0,0">
+                            <Hyperlink NavigateUri="https://status.claude.com/" RequestNavigate="OnUsageLinkNavigate" TextDecorations="{x:Null}">
+                                <Hyperlink.Style>
+                                    <Style TargetType="Hyperlink" BasedOn="{StaticResource {x:Type Hyperlink}}">
+                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ServiceStatusTone}" Value="Critical">
+                                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Hyperlink.Style>
+                                <Run Text="{Binding ServiceStatusText, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" />
+                            </Hyperlink>
+                        </TextBlock>
+                        <TextBlock Text="Claude status" Style="{StaticResource BodyText}" />
+                    </DockPanel>
                 </Border>
 
             </StackPanel>
