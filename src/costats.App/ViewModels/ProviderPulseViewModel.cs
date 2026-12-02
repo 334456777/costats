@@ -72,7 +72,8 @@ public sealed class ProviderPulseViewModel
             && (c.TodayTokens.TotalConsumed > 0 || c.RollingWindowTokens.TotalConsumed > 0)
                 ? c
                 : null;
-        var (extraLabel, extraProgress, extraBar) = ExtraUsage(usage?.SpendingBucket, at);
+        var money = reading.Money;
+        var (extraLabel, extraProgress, extraBar) = ExtraUsage(usage?.SpendingBucket, money, at);
 
         return new ProviderPulseViewModel
         {
@@ -86,9 +87,9 @@ public sealed class ProviderPulseViewModel
             ExtraUsageLabel = extraLabel,
             ExtraUsageProgress = extraProgress,
             HasExtraUsageBar = extraBar,
-            TodayCostText = cost is null ? NoValue : UsageFormatter.FormatCurrency(cost.TodayCostUsd),
+            TodayCostText = cost is null ? NoValue : money.FormatUsd(cost.TodayCostUsd),
             TodayTokensText = cost is null ? NoValue : UsageFormatter.FormatTokenCount(cost.TodayTokens.TotalConsumed),
-            MonthCostText = cost is null ? NoValue : UsageFormatter.FormatCurrency(cost.RollingWindowCostUsd),
+            MonthCostText = cost is null ? NoValue : money.FormatUsd(cost.RollingWindowCostUsd),
             MonthTokensText = cost is null ? NoValue : UsageFormatter.FormatTokenCount(cost.RollingWindowTokens.TotalConsumed),
             Details = usage?.Details.Select(DetailRowViewModel.From).ToList() ?? [],
             // Without usage the header line already shows the error.
@@ -101,18 +102,15 @@ public sealed class ProviderPulseViewModel
         };
     }
 
-    private static (string Label, double Progress, bool HasBar) ExtraUsage(MonetaryBucket? bucket, DateTimeOffset now)
-    {
-        var symbol = bucket?.CurrencySymbol;
-        return bucket?.Kind switch
+    private static (string Label, double Progress, bool HasBar) ExtraUsage(MonetaryBucket? bucket, MoneyFormat money, DateTimeOffset now)
+        => bucket?.Kind switch
         {
             BucketKind.OverageSpend => (
-                $"超额用量：{symbol}{bucket.Consumed:F2} / {symbol}{bucket.Ceiling:F2}"
+                $"超额用量：{money.Format(bucket.Consumed, bucket.Currency)} / {money.Format(bucket.Ceiling, bucket.Currency)}"
                     + (bucket.CycleEndsAt is { } end ? $" · {UsageFormatter.Until(end, now)}重置" : string.Empty),
                 bucket.FillRatio,
                 true),
-            BucketKind.PrepaidBalance => ($"余额：剩余 {symbol}{bucket.Available:F2}", 0, false),
+            BucketKind.PrepaidBalance => ($"余额：剩余 {money.Format(bucket.Available, bucket.Currency)}", 0, false),
             _ => (string.Empty, 0, false)
         };
-    }
 }

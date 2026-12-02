@@ -1,10 +1,10 @@
 using System.Text.Json;
 using costats.Core.Pulse;
 
-namespace costats.Infrastructure.Claude;
+namespace costats.Infrastructure;
 
 /// <summary>
-/// Lenient property readers for Claude's JSON. A missing property, a value of another kind, or an element
+/// Lenient JSON property readers. A missing property, a value of another kind, or an element
 /// that is not an object yields null (or 0), never an exception, so one odd field cannot break a parse.
 /// </summary>
 internal static class JsonElementExtensions

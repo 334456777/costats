@@ -1,4 +1,3 @@
-using System.Globalization;
 using costats.Application.Settings;
 using costats.Core.Pulse;
 
@@ -12,7 +11,6 @@ public static class ClaudeReadingBuilder
 {
     public static readonly TimeSpan SessionDuration = TimeSpan.FromHours(5);
     public static readonly TimeSpan WeekDuration = TimeSpan.FromDays(7);
-    private static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
 
     public sealed record Inputs(
         ClaudeUsageSnapshot? Snapshot,
@@ -23,13 +21,15 @@ public static class ClaudeReadingBuilder
         string? AdminError,
         ServiceHealth? Health,
         AppSettings Settings,
-        DateTimeOffset Now);
+        DateTimeOffset Now,
+        ExchangeRate? Rate = null);
 
     public static ProviderReading Build(Inputs input)
     {
         var snapshot = input.Snapshot;
         var settings = input.Settings;
         var now = input.Now;
+        var money = new MoneyFormat(MoneyFormat.NormalizeCurrency(settings.DisplayCurrency), input.Rate);
 
         if (snapshot is null && input.Cost is null && input.Admin is null)
         {
@@ -37,7 +37,8 @@ public static class ClaudeReadingBuilder
             {
                 Health = settings.ClaudeStatusPageEnabled ? input.Health : null,
                 ShowsServiceStatus = settings.ClaudeStatusPageEnabled,
-                Error = input.Error
+                Error = input.Error,
+                Money = money
             };
         }
 
@@ -67,7 +68,7 @@ public static class ClaudeReadingBuilder
                 var reset = ClaudeExtraUsage.NextMonthlyReset(snapshot.FetchedAt);
                 if (snapshot.HasQuotaWindow)
                 {
-                    bucket = MonetaryBucket.ForOverageSpend(extra.Used, extra.Limit, CurrencySymbol(extra.Currency)) with
+                    bucket = MonetaryBucket.ForOverageSpend(extra.Used, extra.Limit, extra.Currency) with
                     {
                         CycleEndsAt = reset
                     };
@@ -81,7 +82,7 @@ public static class ClaudeReadingBuilder
                         extra.UsedPercent,
                         reset,
                         reset - reset.AddMonths(-1),
-                        Spend: $"{Money(extra.Used, extra.Currency)} / {Money(extra.Limit, extra.Currency)}"));
+                        Spend: $"{money.Format(extra.Used, extra.Currency)} / {money.Format(extra.Limit, extra.Currency)}"));
                 }
             }
 
@@ -90,11 +91,11 @@ public static class ClaudeReadingBuilder
                 var currency = snapshot.PrepaidCurrency ?? "USD";
                 if (bucket is null && snapshot.ExtraUsage is null)
                 {
-                    bucket = MonetaryBucket.ForPrepaidBalance(balance, CurrencySymbol(currency));
+                    bucket = MonetaryBucket.ForPrepaidBalance(balance, currency);
                 }
                 else
                 {
-                    details.Add(new DetailRow("claude-prepaid", "预付余额", Money(balance, currency)));
+                    details.Add(new DetailRow("claude-prepaid", "预付余额", money.Format(balance, currency)));
                 }
             }
 
@@ -139,23 +140,23 @@ public static class ClaudeReadingBuilder
 
         if (settings.ClaudeShowCredits && snapshot?.CloudCredits is { } cloud)
         {
-            details.Add(CloudCreditsRow(cloud, now));
+            details.Add(CloudCreditsRow(cloud, money, now));
         }
 
         if (input.Admin is { } admin)
         {
-            details.Add(new DetailRow("claude-admin-today", "今日 API 支出", UsageFormatter.FormatCurrency(admin.TodayUsd)));
-            details.Add(new DetailRow("claude-admin-7d", "近 7 天 API 支出", UsageFormatter.FormatCurrency(admin.Last7DaysUsd)));
+            details.Add(new DetailRow("claude-admin-today", "今日 API 支出", money.FormatUsd(admin.TodayUsd)));
+            details.Add(new DetailRow("claude-admin-7d", "近 7 天 API 支出", money.FormatUsd(admin.Last7DaysUsd)));
             details.Add(new DetailRow(
                 "claude-admin-30d",
                 "近 30 天 API 支出",
-                UsageFormatter.FormatCurrency(admin.Last30DaysUsd),
+                money.FormatUsd(admin.Last30DaysUsd),
                 admin.Last30DaysTokens > 0 ? $"{UsageFormatter.FormatTokenCount(admin.Last30DaysTokens)} token" : null));
             if (settings.ClaudeWorkspaceSpendEnabled)
             {
                 foreach (var workspace in admin.Workspaces?.Take(5) ?? [])
                 {
-                    details.Add(new DetailRow($"claude-ws-{workspace.Name}", $"工作区：{workspace.Name}", UsageFormatter.FormatCurrency(workspace.CostUsd), "近 30 天"));
+                    details.Add(new DetailRow($"claude-ws-{workspace.Name}", $"工作区：{workspace.Name}", money.FormatUsd(workspace.CostUsd), "近 30 天"));
                 }
 
                 if (admin.Workspaces is not { Count: > 0 })
@@ -176,7 +177,7 @@ public static class ClaudeReadingBuilder
                 details.Add(new DetailRow(
                     $"claude-project-{project.Project}",
                     project.Project,
-                    UsageFormatter.FormatCurrency(project.CostUsd),
+                    money.FormatUsd(project.CostUsd),
                     $"{project.Conversations} 个对话 · {UsageFormatter.FormatTokenCount(project.Tokens)} token · 近 30 天",
                     Tone: DetailTone.Muted));
             }
@@ -208,7 +209,8 @@ public static class ClaudeReadingBuilder
             Health = settings.ClaudeStatusPageEnabled ? input.Health : null,
             ShowsServiceStatus = settings.ClaudeStatusPageEnabled,
             Error = input.Error,
-            Account = snapshot?.Email is { Length: > 0 } email ? email : null
+            Account = snapshot?.Email is { Length: > 0 } email ? email : null,
+            Money = money
         };
     }
 
@@ -263,7 +265,7 @@ public static class ClaudeReadingBuilder
     private static QuotaLane Lane(string id, string title, ClaudeRateWindow window, TimeSpan duration)
         => new(id, title, window.UsedPercent, window.ResetsAt, duration, window.ResetDescription);
 
-    private static DetailRow CloudCreditsRow(ClaudeCloudCredits cloud, DateTimeOffset now)
+    private static DetailRow CloudCreditsRow(ClaudeCloudCredits cloud, MoneyFormat money, DateTimeOffset now)
     {
         var expired = cloud.ExpiresAt is { } e && e <= now;
         var expiry = cloud.ExpiresAt is { } at
@@ -284,7 +286,7 @@ public static class ClaudeReadingBuilder
         return new DetailRow(
             "claude-cloud-credits",
             "云服务额度",
-            $"剩余 {UsageFormatter.FormatCurrency(cloud.RemainingDollars)} / {UsageFormatter.FormatCurrency(cloud.LimitDollars)}",
+            $"剩余 {money.FormatUsd(cloud.RemainingDollars)} / {money.FormatUsd(cloud.LimitDollars)}",
             expiry,
             Math.Clamp(progress, 0, 1));
     }
@@ -294,18 +296,4 @@ public static class ClaudeReadingBuilder
         => date.IsDateOnly
             ? UsageFormatter.FormatDate(date.Date.ToUniversalTime(), withTime: false)
             : UsageFormatter.FormatDate(date.Date.ToLocalTime(), withTime: true);
-
-    private static string Money(decimal amount, string currency)
-        => currency.Equals("USD", StringComparison.OrdinalIgnoreCase)
-            ? UsageFormatter.FormatCurrency(amount)
-            : $"{amount.ToString("N2", Us)} {currency.ToUpperInvariant()}";
-
-    private static string CurrencySymbol(string currency) => currency.ToUpperInvariant() switch
-    {
-        "USD" => "$",
-        "EUR" => "€",
-        "GBP" => "£",
-        "JPY" => "¥",
-        _ => currency.ToUpperInvariant() + " "
-    };
 }

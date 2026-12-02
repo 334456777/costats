@@ -3,6 +3,7 @@ using costats.Application;
 using costats.Application.Security;
 using costats.Application.Settings;
 using costats.Core.Pulse;
+using costats.Infrastructure.Currency;
 using costats.Infrastructure.Security;
 using Serilog;
 
@@ -11,7 +12,8 @@ namespace costats.Infrastructure.Claude;
 /// <summary>
 /// Claude provider. Quota comes from the selected live source
 /// (Auto: OAuth → CLI → Web); local transcripts supply token/cost history; an optional
-/// Admin API key adds organization spend; status.claude.com adds incident state.
+/// Admin API key adds organization spend; status.claude.com adds incident state; while yen is the display
+/// currency, the ECB's USD→JPY reference rate converts dollar amounts.
 /// When every live source fails, the last good quota stays visible and is marked stale.
 /// </summary>
 public sealed class ClaudeSource
@@ -43,6 +45,7 @@ public sealed class ClaudeSource
     private readonly ClaudeCliRunner _cli = new();
     private readonly ClaudeAdminApiClient _admin = new();
     private readonly ClaudeCostScanner _scanner;
+    private readonly ExchangeRateClient _yenRate = new("JPY");
 
     private ClaudeUsageSnapshot? _last;
     private ClaudeReadingBuilder.Inputs? _lastInputs;
@@ -77,8 +80,12 @@ public sealed class ClaudeSource
         var healthTask = _settings.ClaudeStatusPageEnabled
             ? _statusPage.GetAsync(cancellationToken)
             : Task.FromResult<ServiceHealth?>(null);
+        // The rate is asked for only while yen is chosen, so a dollar display never contacts the rate service.
+        var rateTask = ShowsYen
+            ? _yenRate.GetAsync(cancellationToken)
+            : Task.FromResult<ExchangeRate?>(null);
 
-        await Task.WhenAll(quotaTask, costTask, adminTask, healthTask).ConfigureAwait(false);
+        await Task.WhenAll(quotaTask, costTask, adminTask, healthTask, rateTask).ConfigureAwait(false);
 
         var (snapshot, error) = quotaTask.Result;
 
@@ -105,7 +112,8 @@ public sealed class ClaudeSource
             adminError,
             healthTask.Result,
             _settings,
-            now);
+            now,
+            rateTask.Result);
         _lastInputs = inputs;
         return ClaudeReadingBuilder.Build(inputs);
     }
@@ -115,7 +123,11 @@ public sealed class ClaudeSource
     /// so turning a widget setting off hides its content at once. Null before the first read.
     /// </summary>
     public ProviderReading? Rebuild()
-        => _lastInputs is { } inputs ? ClaudeReadingBuilder.Build(inputs with { Now = DateTimeOffset.UtcNow }) : null;
+        => _lastInputs is { } inputs
+            ? ClaudeReadingBuilder.Build(inputs with { Now = DateTimeOffset.UtcNow, Rate = inputs.Rate ?? _yenRate.Last })
+            : null;
+
+    private bool ShowsYen => MoneyFormat.NormalizeCurrency(_settings.DisplayCurrency) == "JPY";
 
     private async Task<(ClaudeUsageSnapshot? Snapshot, string? Error)> FetchQuotaSafeAsync(CancellationToken cancellationToken)
     {
