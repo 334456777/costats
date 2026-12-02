@@ -1,7 +1,8 @@
 namespace costats.Core.Pulse;
 
 /// <summary>
-/// Represents the pace of usage relative to the expected consumption rate.
+/// Usage against an even pace through the window: how far ahead or behind it is, and whether
+/// the quota lasts until the reset at the current rate.
 /// </summary>
 public sealed record UsagePace(
     PaceStage Stage,
@@ -11,9 +12,7 @@ public sealed record UsagePace(
     TimeSpan? EtaUntilExhausted,
     bool WillLastToReset)
 {
-    /// <summary>
-    /// Calculate pace for a usage window.
-    /// </summary>
+    /// <summary>Pace for a usage window; null when the reset is unknown or the window has not started.</summary>
     /// <param name="usedPercent">The current usage as a percentage (0-100).</param>
     /// <param name="resetsAt">When the window resets.</param>
     /// <param name="windowDuration">The total window duration.</param>
@@ -46,37 +45,27 @@ public sealed record UsagePace(
         var expected = Math.Clamp(elapsedRatio * 100, 0, 100);
         var actual = Math.Clamp(usedPercent, 0, 100);
 
-        // Negative delta = behind (good), Positive delta = ahead (burning through quota)
+        // Negative delta = behind (quota in reserve), positive delta = ahead (burning through quota).
         var delta = actual - expected;
-        var stage = GetStage(delta);
 
-        // Calculate if we'll run out before reset
-        TimeSpan? etaSeconds = null;
-        var willLastToReset = false;
-
-        if (elapsed > TimeSpan.Zero && actual > 0)
+        // At the rate so far, does the quota last until the reset, and if not, when does it run out?
+        TimeSpan? eta = null;
+        var willLastToReset = actual == 0;
+        if (actual > 0)
         {
-            var rate = actual / elapsed.TotalSeconds; // % per second
-            if (rate > 0)
+            var percentPerSecond = actual / elapsed.TotalSeconds;
+            var secondsLeft = (100 - actual) / percentPerSecond;
+            if (secondsLeft >= timeUntilReset.TotalSeconds)
             {
-                var remaining = Math.Max(0, 100 - actual);
-                var candidateSeconds = remaining / rate;
-                if (candidateSeconds >= timeUntilReset.TotalSeconds)
-                {
-                    willLastToReset = true;
-                }
-                else
-                {
-                    etaSeconds = TimeSpan.FromSeconds(candidateSeconds);
-                }
+                willLastToReset = true;
+            }
+            else
+            {
+                eta = TimeSpan.FromSeconds(secondsLeft);
             }
         }
-        else if (elapsed > TimeSpan.Zero && actual == 0)
-        {
-            willLastToReset = true;
-        }
 
-        return new UsagePace(stage, delta, expected, actual, etaSeconds, willLastToReset);
+        return new UsagePace(GetStage(delta), delta, expected, actual, eta, willLastToReset);
     }
 
     private static PaceStage GetStage(double delta)

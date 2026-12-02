@@ -4,10 +4,12 @@ using System.Text.Json;
 
 namespace costats.Infrastructure.Claude;
 
-/// <summary>Claude Code OAuth credentials read from <c>.credentials.json</c>.</summary>
+/// <summary>
+/// Claude Code OAuth credentials read from <c>.credentials.json</c>. The refresh token is not kept:
+/// costats never refreshes the login itself (Claude Code does, see <c>ClaudeSource</c>).
+/// </summary>
 public sealed record ClaudeCredentials(
     string AccessToken,
-    string? RefreshToken,
     DateTimeOffset? ExpiresAt,
     IReadOnlyList<string> Scopes,
     string? SubscriptionType,
@@ -22,6 +24,7 @@ public sealed record ClaudeCredentials(
     public string Fingerprint => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(AccessToken)), 0, 8);
 }
 
+/// <summary>Where Claude Code keeps its config, credentials and transcripts.</summary>
 public static class ClaudeConfigPaths
 {
     /// <summary>
@@ -99,11 +102,7 @@ public static class ClaudeConfigPaths
         {
             json = File.ReadAllText(path);
         }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -143,7 +142,7 @@ public static class ClaudeConfigPaths
                 return null;
             }
 
-            var accessToken = Str(oauth, "accessToken");
+            var accessToken = oauth.GetStringOrNull("accessToken");
             if (string.IsNullOrWhiteSpace(accessToken))
             {
                 return null;
@@ -173,16 +172,12 @@ public static class ClaudeConfigPaths
 
             return new ClaudeCredentials(
                 accessToken.Trim(),
-                Str(oauth, "refreshToken"),
                 expiresAt,
                 scopes,
-                Str(oauth, "subscriptionType"),
-                Str(oauth, "rateLimitTier"));
+                oauth.GetStringOrNull("subscriptionType"),
+                oauth.GetStringOrNull("rateLimitTier"));
         }
     }
-
-    private static string? Str(JsonElement element, string key)
-        => element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static IEnumerable<string> FindEmbeddedProjectRoots(string baseDir, int maxDepth)
     {
@@ -227,11 +222,7 @@ public static class ClaudeConfigPaths
         {
             return Directory.EnumerateDirectories(dir).ToList();
         }
-        catch (IOException)
-        {
-            return [];
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return [];
         }

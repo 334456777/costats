@@ -1,3 +1,4 @@
+using System.Security;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -92,7 +93,7 @@ public sealed class ThemeService : IDisposable
         }
         else
         {
-            window.SetResourceReference(Window.BackgroundProperty,"SolidBackgroundFillColorBaseBrush");
+            window.SetResourceReference(Window.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
         }
 
         _backdrop.ApplyBackdrop(hwnd, IsDark);
@@ -114,9 +115,9 @@ public sealed class ThemeService : IDisposable
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            return key?.GetValue("AppsUseLightTheme") is int light && light == 0;
+            return key?.GetValue("AppsUseLightTheme") is 0;
         }
-        catch
+        catch (Exception ex) when (ex is SecurityException or IOException or UnauthorizedAccessException)
         {
             return false;
         }

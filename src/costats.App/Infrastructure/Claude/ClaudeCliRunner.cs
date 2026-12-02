@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 
@@ -10,14 +11,16 @@ namespace costats.Infrastructure.Claude;
 public sealed class ClaudeCliRunner
 {
     private const string ProbeFolderName = "costats-claude-probe";
-    private static readonly TimeSpan UsageTimeout = TimeSpan.FromSeconds(45);
-    private static readonly TimeSpan StatusTimeout = TimeSpan.FromSeconds(15);
 
     // Disables Remote Control startup and user hooks for the probe process only;
     // the user's saved settings are untouched.
     private const string ProbeSettingsJson = """{"remoteControlAtStartup":false,"disableAllHooks":true}""";
 
+    private static readonly TimeSpan UsageTimeout = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan StatusTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan VersionTtl = TimeSpan.FromHours(6);
     private static readonly SemaphoreSlim RunGate = new(1, 1);
+
     private string? _cachedVersion;
     private DateTimeOffset _versionCheckedAt = DateTimeOffset.MinValue;
 
@@ -52,7 +55,7 @@ public sealed class ClaudeCliRunner
     }
 
     /// <summary>Isolated working directory so the probe never runs inside a real project.</summary>
-    public static string ProbeDirectory()
+    private static string ProbeDirectory()
     {
         var dir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -79,7 +82,7 @@ public sealed class ClaudeCliRunner
 
     public async Task<string?> GetVersionAsync(CancellationToken cancellationToken)
     {
-        if (_cachedVersion is not null && DateTimeOffset.UtcNow - _versionCheckedAt < TimeSpan.FromHours(6))
+        if (_cachedVersion is not null && DateTimeOffset.UtcNow - _versionCheckedAt < VersionTtl)
         {
             return _cachedVersion;
         }
@@ -155,7 +158,7 @@ public sealed class ClaudeCliRunner
     /// so background polling never clutters project history (or the local cost scan).
     /// Only the exact probe slug is ever deleted.
     /// </summary>
-    public static void CleanupProbeTranscripts(string probeDir)
+    private static void CleanupProbeTranscripts(string probeDir)
     {
         var slug = ProjectSlug(Path.GetFullPath(probeDir));
         if (!slug.EndsWith(ProbeFolderName, StringComparison.OrdinalIgnoreCase))
@@ -175,12 +178,9 @@ public sealed class ClaudeCliRunner
                 }
             }
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best effort; the next probe retries.
-        }
-        catch (UnauthorizedAccessException)
-        {
         }
     }
 
@@ -225,7 +225,7 @@ public sealed class ClaudeCliRunner
             {
                 process.Start();
             }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
             {
                 throw new ClaudeFetchException(ClaudeFetchErrorKind.CliMissing, "无法启动 Claude Code 命令行，请检查它是否安装完整。", ex);
             }

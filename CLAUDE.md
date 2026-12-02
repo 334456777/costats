@@ -8,8 +8,6 @@ costats is a Windows tray app (WPF, .NET 10, `net10.0-windows`) that shows live 
 
 ## Commands
 
-Always pass `costats.sln` explicitly. The repo root also contains an empty `costats.slnx`, so a bare `dotnet build`, `dotnet test` or `dotnet restore` fails with MSB1011.
-
 ```powershell
 dotnet build costats.sln -c Debug
 dotnet test costats.sln
@@ -25,6 +23,7 @@ dotnet run --project src\costats.App                                           #
 - Builds are framework-dependent: the published exe needs the .NET 10 Desktop Runtime on the machine. The test project targets `net10.0-windows` because it references the WPF project.
 - CI (`.github/workflows/ci.yml`) builds and tests Debug and Release on windows-latest. Pushing a `v*.*.*` tag runs `release.yml`.
 - `tools/insights-cli` is a separate Node package (`npx costats ccinsights`). It is not part of the .NET solution.
+- `.editorconfig` holds the C# style: file-scoped namespaces, `System` usings first, `_camelCase` private fields, PascalCase constants.
 
 ## Architecture
 
@@ -47,6 +46,11 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
   - Styling uses WPF's Fluent theme. `Services/ThemeService` sets `Application.ThemeMode` from `AppSettings.Theme` (System, Light or Dark) and gives both borderless windows the Mica backdrop. The widget does not use Acrylic: it lets a bright wallpaper through, which made the dark widget far brighter than Settings. Shared styles live in `App.xaml`. Colors are `DynamicResource` references to Fluent theme keys (such as `TextFillColorPrimaryBrush` or `SystemFillColorCriticalBrush`), so they follow theme switches. The only fixed colors are the Claude logo and the close button's red hover.
   - `ThemeMode` is marked experimental (`WPF0001`) in .NET 10; `ThemeService` suppresses the warning where it sets it.
 - WPF's implicit usings leave out `System.IO` and `System.Net.Http`; the project adds them as global usings.
+- Shared helpers to reuse instead of repeating the pattern:
+  - Win32 calls go in `Infrastructure/Windows/NativeMethods` as `LibraryImport` (the project allows unsafe code for it). No `DllImport` elsewhere.
+  - Cache and settings files are written with `Infrastructure/AtomicFile` (temporary file, then move), never `File.WriteAllText` on the target.
+  - A task that is not awaited ends in `.Forget("operation")` (`Application/TaskExtensions`), which logs its failure.
+  - `JsonSettingsStore` serializes saves, because the settings window saves on every change without waiting.
 - Logging is Serilog's static `Log`, writing to a daily file. Log messages stay in English.
 - **All UI text is Simplified Chinese**, including error messages and tray menu items. Product and plan names (Claude, Claude Code, claude.ai, Pro, Max, Team), model names, `sessionKey`, API and token stay as they are.
   - Never show an exception's own `Message`: .NET's messages are English. Use `Application/ErrorText` (`Network`, `Timeout`, `Describe`) and log the exception.
@@ -70,6 +74,8 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
    - `ClaudeWebClient` uses a pasted claude.ai `sessionKey` cookie.
    - The OAuth and Web responses share a JSON shape, parsed by `ClaudeUsageParser`. The CLI text is parsed by `ClaudeCliUsageParser`.
    - Failures are thrown as `ClaudeFetchException` with a `ClaudeFetchErrorKind`.
+   - Requests go through `ClaudeHttp.SendAsync`, which turns network errors and timeouts into `ClaudeFetchException` with a Chinese message.
+   - JSON fields are read with `JsonElementExtensions` (`GetStringOrNull`, `GetTrimmedString`, `GetTokenCount`): a missing field or one of another kind yields null or 0 instead of throwing.
 2. **Local cost.**
    - `ClaudeCostScanner` incrementally scans `projects/**/*.jsonl`. Its roots come from `ClaudeConfigPaths.ProjectRoots`.
    - Per-file byte offsets are cached in `%LOCALAPPDATA%\costats\cache\claude-cost-*.json`.
@@ -80,7 +86,7 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
 
 Conventions to keep when changing this provider:
 - **Never invent values.** Missing fields stay null. Unknown plans have no label; there is no default "Max". Unknown models stay unpriced and are reported as such.
-- **Units.** Monetary values in `extra_usage` and `prepaid` are cents and are divided by 100. `iguana_necktie` (cloud credits) values are already dollars.
+- **Units.** Monetary values in `extra_usage` and `prepaid` are cents and are divided by 100 (`ExtraUsageRaw.ToExtraUsage` does it for extra usage). `iguana_necktie` (cloud credits) values are already dollars.
 - **Prices.** Bundled prices in `ClaudePricing` must come from https://platform.claude.com/docs/en/about-claude/pricing.
   - Cache-read multipliers are not always 0.1×; they differ per model.
   - Long-context tiers apply per request, and are triggered when the prompt (input + cache reads + cache writes) exceeds the threshold.

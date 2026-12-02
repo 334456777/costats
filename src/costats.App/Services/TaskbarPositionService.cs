@@ -1,47 +1,12 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using costats.Infrastructure.Windows;
 
 namespace costats.App.Services;
 
+/// <summary>Places the widget in the work-area corner next to the taskbar, wherever the taskbar is docked.</summary>
 public sealed class TaskbarPositionService
 {
-    public Point GetWidgetPosition(double width, double height, double margin)
-    {
-        if (TryGetTaskbarEdge(out var edge, out var workArea))
-        {
-            return edge switch
-            {
-                TaskbarEdge.Top => new Point(workArea.Right - width - margin, workArea.Top + margin),
-                TaskbarEdge.Left => new Point(workArea.Left + margin, workArea.Bottom - height - margin),
-                TaskbarEdge.Right => new Point(workArea.Right - width - margin, workArea.Bottom - height - margin),
-                _ => new Point(workArea.Right - width - margin, workArea.Bottom - height - margin)
-            };
-        }
-
-        var fallback = SystemParameters.WorkArea;
-        return new Point(fallback.Right - width - margin, fallback.Bottom - height - margin);
-    }
-
-    private static bool TryGetTaskbarEdge(out TaskbarEdge edge, out Rect workArea)
-    {
-        edge = TaskbarEdge.Bottom;
-        workArea = SystemParameters.WorkArea;
-
-        var data = new APPBARDATA
-        {
-            cbSize = Marshal.SizeOf<APPBARDATA>()
-        };
-
-        if (SHAppBarMessage(ABM_GETTASKBARPOS, ref data) == 0)
-        {
-            return false;
-        }
-
-        edge = (TaskbarEdge)data.uEdge;
-        workArea = SystemParameters.WorkArea;
-        return true;
-    }
-
     private enum TaskbarEdge
     {
         Left = 0,
@@ -50,28 +15,26 @@ public sealed class TaskbarPositionService
         Bottom = 3
     }
 
-    private const int ABM_GETTASKBARPOS = 0x00000005;
-
-    [DllImport("shell32.dll")]
-    private static extern uint SHAppBarMessage(int dwMessage, ref APPBARDATA pData);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct APPBARDATA
+    public Point GetWidgetPosition(double width, double height, double margin)
     {
-        public int cbSize;
-        public IntPtr hWnd;
-        public uint uCallbackMessage;
-        public uint uEdge;
-        public RECT rc;
-        public int lParam;
+        var workArea = SystemParameters.WorkArea;
+        var right = workArea.Right - width - margin;
+        var bottom = workArea.Bottom - height - margin;
+
+        return GetTaskbarEdge() switch
+        {
+            TaskbarEdge.Top => new Point(right, workArea.Top + margin),
+            TaskbarEdge.Left => new Point(workArea.Left + margin, bottom),
+            _ => new Point(right, bottom)
+        };
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct RECT
+    /// <summary>The edge the taskbar is docked to; bottom when Windows does not say.</summary>
+    private static TaskbarEdge GetTaskbarEdge()
     {
-        public int left;
-        public int top;
-        public int right;
-        public int bottom;
+        var data = new NativeMethods.AppBarData { CbSize = Marshal.SizeOf<NativeMethods.AppBarData>() };
+        return NativeMethods.SHAppBarMessage(NativeMethods.AbmGetTaskbarPos, ref data) == 0
+            ? TaskbarEdge.Bottom
+            : (TaskbarEdge)data.UEdge;
     }
 }

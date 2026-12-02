@@ -106,6 +106,35 @@ public class ClaudeWebAdminBuilderTests
     }
 
     [Fact]
+    public void AdminApiSkipsMalformedEntriesInsteadOfFailing()
+    {
+        var today = DateOnly.FromDateTime(Now.UtcDateTime);
+        var cost = $$"""
+        { "data": [
+            "not a bucket",
+            { "starting_at": 42, "results": [ { "amount": "999" } ] },
+            { "starting_at": "{{today:yyyy-MM-dd}}T00:00:00Z", "results": [ 7, null, { "amount": "150" } ] } ] }
+        """;
+        var usage = $$"""
+        { "data": [ { "starting_at": "{{today:yyyy-MM-dd}}T00:00:00Z", "results": [
+            "x", { "output_tokens": 1e400, "cache_creation": "none" } ] } ] }
+        """;
+
+        var snapshot = ClaudeAdminApiClient.Build([cost, "[]"], [usage], today, includeWorkspaces: false, Now);
+
+        Assert.Equal(1.5m, snapshot.TodayUsd);
+        Assert.Equal(long.MaxValue, snapshot.Last30DaysTokens);
+    }
+
+    [Fact]
+    public void StatusPageParseIgnoresUnexpectedShapes()
+    {
+        Assert.Null(ClaudeStatusPageClient.Parse("[1, 2]", Now));
+        Assert.Null(ClaudeStatusPageClient.Parse("""{ "status": "up" }""", Now));
+        Assert.Equal("", ClaudeStatusPageClient.Parse("""{ "status": { "indicator": 3 } }""", Now)!.Indicator);
+    }
+
+    [Fact]
     public void BuilderShowsSpendOnlyAccountsAsMonthlyMeter()
     {
         var snapshot = new ClaudeUsageSnapshot

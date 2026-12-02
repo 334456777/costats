@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using costats.Application;
 
 namespace costats.Infrastructure.Claude;
 
@@ -20,6 +21,31 @@ internal static class ClaudeHttp
         Timeout = TimeSpan.FromSeconds(30)
     };
 
+    /// <summary>
+    /// Sends <paramref name="request"/>. A network failure or a timeout becomes a <see cref="ClaudeFetchException"/>
+    /// whose Chinese message names <paramref name="service"/>; cancellation by the caller still throws
+    /// <see cref="OperationCanceledException"/>.
+    /// </summary>
+    public static async Task<HttpResponseMessage> SendAsync(
+        HttpClient http,
+        HttpRequestMessage request,
+        string service,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Network(service, ex), ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Timeout(service), ex);
+        }
+    }
+
     public static DateTimeOffset? RetryAfter(HttpResponseMessage response, DateTimeOffset now)
     {
         var header = response.Headers.RetryAfter;
@@ -28,12 +54,7 @@ internal static class ClaudeHttp
             return now + delta;
         }
 
-        if (header?.Date is { } date)
-        {
-            return date;
-        }
-
-        return null;
+        return header?.Date;
     }
 
     public static void AcceptJson(HttpRequestMessage request)

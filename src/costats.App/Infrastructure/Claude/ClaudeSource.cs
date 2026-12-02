@@ -1,8 +1,8 @@
 using System.Text.Json;
 using costats.Application;
+using costats.Application.Security;
 using costats.Application.Settings;
 using costats.Core.Pulse;
-using costats.Application.Security;
 using costats.Infrastructure.Security;
 using Serilog;
 
@@ -19,6 +19,13 @@ public sealed class ClaudeSource
     // Part of the cost cache file name; unchanged so the existing cache keeps working.
     private const string CacheId = "claude";
 
+    private static readonly ILogger Logger = Log.ForContext<ClaudeSource>();
+
+    // Renamed with the Chinese UI: the old claude-usage-claude.json holds English window titles.
+    private static readonly string SnapshotCachePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "costats", "cache", "claude-usage-zh.json");
+
     private static readonly TimeSpan MinFetchInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan OAuthRateLimitGrace = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan CliMinInterval = TimeSpan.FromMinutes(4);
@@ -31,16 +38,11 @@ public sealed class ClaudeSource
     private readonly AppSettings _settings;
     private readonly CredentialVault _vault;
     private readonly ClaudeStatusPageClient _statusPage;
-    private static readonly ILogger Logger = Log.ForContext<ClaudeSource>();
     private readonly ClaudeOAuthClient _oauth = new();
     private readonly ClaudeWebClient _web = new();
     private readonly ClaudeCliRunner _cli = new();
     private readonly ClaudeAdminApiClient _admin = new();
     private readonly ClaudeCostScanner _scanner;
-    // Renamed with the Chinese UI: the old claude-usage-claude.json holds English window titles.
-    private static readonly string SnapshotCachePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "costats", "cache", "claude-usage-zh.json");
 
     private ClaudeUsageSnapshot? _last;
     private ClaudeReadingBuilder.Inputs? _lastInputs;
@@ -60,10 +62,8 @@ public sealed class ClaudeSource
         _settings = settings;
         _vault = vault;
         _statusPage = statusPage;
-        _scanner = new ClaudeCostScanner(
-            () => ClaudeConfigPaths.ProjectRoots(),
-            ClaudeCostScanner.DefaultCachePath(CacheId));
-        _web.SessionKeyRotated += key => _ = SaveRotatedSessionKeyAsync(key);
+        _scanner = new ClaudeCostScanner(ClaudeConfigPaths.ProjectRoots, ClaudeCostScanner.DefaultCachePath(CacheId));
+        _web.SessionKeyRotated += key => SaveRotatedSessionKeyAsync(key).Forget("Saving the rotated claude.ai session key");
     }
 
     public async Task<ProviderReading> ReadAsync(CancellationToken cancellationToken)
@@ -387,6 +387,7 @@ public sealed class ClaudeSource
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Logger.Warning(ex, "Reading the saved Admin API key failed");
             key = null;
         }
 
@@ -433,21 +434,14 @@ public sealed class ClaudeSource
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Logger.Warning(ex, "Reading the saved claude.ai session key failed");
             return null;
         }
     }
 
+    // Async so that a vault failure lands in the task (logged by Forget) instead of the web fetch raising the event.
     private async Task SaveRotatedSessionKeyAsync(string key)
-    {
-        try
-        {
-            await _vault.SaveAsync(CredentialKeys.ClaudeWebSessionKey, key, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            Logger.Debug(ex, "Could not persist rotated claude.ai session key");
-        }
-    }
+        => await _vault.SaveAsync(CredentialKeys.ClaudeWebSessionKey, key, CancellationToken.None).ConfigureAwait(false);
 
     public static ClaudeSourceMode ParseMode(string? value) => value?.Trim().ToLowerInvariant() switch
     {
@@ -480,13 +474,13 @@ public sealed class ClaudeSource
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SnapshotCachePath)!);
             // Reset credits are saved too, for the minute in which a restart reuses this read. After that the read
             // is only a stale fallback, and stale data never shows them: they may have been spent since.
-            File.WriteAllText(SnapshotCachePath, JsonSerializer.Serialize(snapshot));
+            AtomicFile.Write(SnapshotCachePath, stream => JsonSerializer.Serialize(stream, snapshot));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
+            Logger.Debug(ex, "Saving the usage snapshot cache failed");
         }
     }
 }

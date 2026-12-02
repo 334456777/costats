@@ -22,6 +22,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 {
     private const string StartupRegistryKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "costats";
+    private const int DefaultRefreshMinutes = 5;
     private const string SessionLabel = "claude.ai 会话";
     private const string AdminKeyLabel = "管理 API 密钥";
 
@@ -46,7 +47,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         selectedTheme = Find(Themes, settings.Theme);
         selectedUsageSource = Find(UsageSources, settings.ClaudeUsageSource);
-        selectedRefreshOption = RefreshOptions.FirstOrDefault(o => o.Value == settings.RefreshMinutes) ?? RefreshOptions[3];
+        selectedRefreshOption = RefreshOptions.FirstOrDefault(o => o.Value == settings.RefreshMinutes)
+            ?? RefreshOptions.First(o => o.Value == DefaultRefreshMinutes);
         startAtLogin = GetStartupRegistryValue();
         widgetStaysOpen = settings.WidgetStaysOpen;
         claudeCliFallbackEnabled = settings.ClaudeCliFallbackEnabled;
@@ -56,7 +58,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         claudeShowModelWindows = settings.ClaudeShowModelWindows;
         claudeStatusPageEnabled = settings.ClaudeStatusPageEnabled;
         claudeWorkspaceSpendEnabled = settings.ClaudeWorkspaceSpendEnabled;
-        _ = LoadClaudeSecretStatusAsync();
+        LoadClaudeSecretStatusAsync().Forget("Reading saved secrets");
     }
 
     public static IReadOnlyList<SettingOption<string>> Themes { get; } =
@@ -198,7 +200,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         apply(_settings);
         Save();
         _pulseOrchestrator.Redraw();
-        _ = _pulseOrchestrator.RefreshAsync(showProgress: false);
+        _pulseOrchestrator.RefreshAsync(showProgress: false).Forget("Refresh after a settings change");
     }
 
     private async Task SaveClaudeSecretAsync(string key, string value, Action<string> setStatus, string label)
@@ -207,11 +209,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             await _credentialVault.SaveAsync(key, value, CancellationToken.None);
             setStatus(value.Length == 0 ? $"{label}已清除。" : $"{label}已保存到 Windows 凭据管理器。");
-            _ = _pulseOrchestrator.RefreshAsync(showProgress: false);
+            _pulseOrchestrator.RefreshAsync(showProgress: false).Forget("Refresh after saving a secret");
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Saving {Label} failed", key);
+            Log.Warning(ex, "Saving secret {Key} failed", key);
             setStatus($"无法保存 {label}：{ErrorText.Describe(ex)}");
         }
     }
@@ -233,9 +235,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    private void Save() => _ = _settingsStore.SaveAsync(_settings, CancellationToken.None).ContinueWith(
-        t => Log.Warning(t.Exception!.GetBaseException(), "Saving settings failed"),
-        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+    private void Save() => _settingsStore.SaveAsync(_settings, CancellationToken.None).Forget("Saving settings");
 
     private static SettingOption<string> Find(IReadOnlyList<SettingOption<string>> options, string? value)
         => options.FirstOrDefault(o => o.Value.Equals(value, StringComparison.OrdinalIgnoreCase)) ?? options[0];

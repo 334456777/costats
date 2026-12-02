@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using costats.Application;
 
 namespace costats.Infrastructure.Claude;
 
@@ -15,6 +14,7 @@ public sealed partial class ClaudeWebClient
 {
     private const string BaseUrl = "https://claude.ai/api";
     private const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) costats";
+    private const string CookieHeaderPrefix = "cookie:";
 
     private readonly HttpClient _http;
 
@@ -31,9 +31,9 @@ public sealed partial class ClaudeWebClient
     {
         if (string.IsNullOrWhiteSpace(input)) return null;
         var text = input.Trim();
-        if (text.StartsWith("cookie:", StringComparison.OrdinalIgnoreCase))
+        if (text.StartsWith(CookieHeaderPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            text = text[7..].Trim();
+            text = text[CookieHeaderPrefix.Length..].Trim();
         }
 
         if (!text.Contains('='))
@@ -98,7 +98,7 @@ public sealed partial class ClaudeWebClient
         ClaudeExtraUsage? extra = null;
         if (usage.ExtraUsage is { } raw && raw.IsEnabled != false && raw.LimitCents > 0)
         {
-            extra = new ClaudeExtraUsage((decimal)raw.UsedCents / 100m, (decimal)raw.LimitCents / 100m, raw.Currency, !usage.HasQuotaWindow);
+            extra = raw.ToExtraUsage(isSpendLimit: !usage.HasQuotaWindow);
         }
         else if (ParseOverage(overageTask.Result) is { } overage)
         {
@@ -181,7 +181,7 @@ public sealed partial class ClaudeWebClient
         var orgs = new List<(Organization Org, HashSet<string> Caps)>();
         foreach (var item in document.RootElement.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.Object || Str(item, "uuid") is not { Length: > 0 } uuid) continue;
+            if (item.ValueKind != JsonValueKind.Object || item.GetStringOrNull("uuid") is not { Length: > 0 } uuid) continue;
             var caps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (item.TryGetProperty("capabilities", out var c) && c.ValueKind == JsonValueKind.Array)
             {
@@ -191,8 +191,7 @@ public sealed partial class ClaudeWebClient
                 }
             }
 
-            var name = Str(item, "name")?.Trim();
-            orgs.Add((new Organization(uuid, string.IsNullOrEmpty(name) ? null : name), caps));
+            orgs.Add((new Organization(uuid, item.GetTrimmedString("name")), caps));
         }
 
         return orgs.FirstOrDefault(o => o.Caps.Contains("chat")).Org
@@ -211,9 +210,9 @@ public sealed partial class ClaudeWebClient
             if (!root.TryGetProperty("is_enabled", out var enabled) || enabled.ValueKind != JsonValueKind.True) return null;
             var raw = ClaudeUsageParser.ParseExtraUsage(root);
             if (raw is null || raw.LimitCents <= 0) return null;
-            var currency = Str(root, "currency");
-            if (string.IsNullOrWhiteSpace(currency)) return null;
-            return new ClaudeExtraUsage((decimal)raw.UsedCents / 100m, (decimal)raw.LimitCents / 100m, currency.Trim().ToUpperInvariant(), false);
+            var currency = root.GetTrimmedString("currency");
+            if (currency is null) return null;
+            return raw.ToExtraUsage(isSpendLimit: false, currency.ToUpperInvariant());
         }
         catch (JsonException)
         {
@@ -231,8 +230,8 @@ public sealed partial class ClaudeWebClient
             if (root.ValueKind != JsonValueKind.Object) return null;
             if (!root.TryGetProperty("amount", out var amount) || amount.ValueKind != JsonValueKind.Number) return null;
             var value = amount.GetDouble();
-            var currency = Str(root, "currency")?.Trim().ToUpperInvariant();
-            if (!double.IsFinite(value) || value < 0 || string.IsNullOrEmpty(currency)) return null;
+            var currency = root.GetTrimmedString("currency")?.ToUpperInvariant();
+            if (!double.IsFinite(value) || value < 0 || currency is null) return null;
             return new PrepaidBalance((decimal)value / 100m, currency);
         }
         catch (JsonException)
@@ -250,7 +249,7 @@ public sealed partial class ClaudeWebClient
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
 
-            var email = Str(root, "email_address")?.Trim();
+            var email = root.GetTrimmedString("email_address");
             JsonElement? membership = null;
             if (root.TryGetProperty("memberships", out var memberships) && memberships.ValueKind == JsonValueKind.Array)
             {
@@ -258,7 +257,7 @@ public sealed partial class ClaudeWebClient
                 {
                     if (m.ValueKind != JsonValueKind.Object) continue;
                     membership ??= m;
-                    if (orgUuid is not null && m.TryGetProperty("organization", out var o) && Str(o, "uuid") == orgUuid)
+                    if (orgUuid is not null && m.TryGetProperty("organization", out var o) && o.GetStringOrNull("uuid") == orgUuid)
                     {
                         membership = m;
                         break;
@@ -269,11 +268,11 @@ public sealed partial class ClaudeWebClient
             string? plan = null, memberOrg = null;
             if (membership is { } selected && selected.TryGetProperty("organization", out var org) && org.ValueKind == JsonValueKind.Object)
             {
-                plan = ClaudePlan.FromWebAccount(Str(org, "rate_limit_tier"), Str(org, "billing_type"), Str(selected, "seat_tier"));
-                memberOrg = Str(org, "uuid");
+                plan = ClaudePlan.FromWebAccount(org.GetStringOrNull("rate_limit_tier"), org.GetStringOrNull("billing_type"), selected.GetStringOrNull("seat_tier"));
+                memberOrg = org.GetStringOrNull("uuid");
             }
 
-            return new AccountInfo(string.IsNullOrEmpty(email) ? null : email, plan, memberOrg);
+            return new AccountInfo(email, plan, memberOrg);
         }
         catch (JsonException)
         {
@@ -293,7 +292,7 @@ public sealed partial class ClaudeWebClient
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
-            var status = Str(root, "status");
+            var status = root.GetStringOrNull("status");
             if (status is not ("active" or "trialing" or "canceled")) return null;
             foreach (var key in new[] { "next_charge_at", "next_charge_date", "plan_ending_at", "plan_ending_before" })
             {
@@ -397,19 +396,7 @@ public sealed partial class ClaudeWebClient
         request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
         ClaudeHttp.AcceptJson(request);
 
-        HttpResponseMessage response;
-        try
-        {
-            response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Network("claude.ai", ex), ex);
-        }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Timeout("claude.ai"), ex);
-        }
+        var response = await ClaudeHttp.SendAsync(_http, request, "claude.ai", cancellationToken).ConfigureAwait(false);
 
         if (response.Headers.TryGetValues("Set-Cookie", out var cookies))
         {
@@ -438,11 +425,6 @@ public sealed partial class ClaudeWebClient
         return response.StatusCode == HttpStatusCode.Forbidden
             && body.AsSpan(0, Math.Min(body.Length, 64 * 1024)).Contains("Just a moment", StringComparison.OrdinalIgnoreCase);
     }
-
-    private static string? Str(JsonElement element, string key)
-        => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
 
     [GeneratedRegex(@"(?i)(?:^|[,\s])sessionKey=([^;,\s]+)")]
     private static partial Regex SetCookieSessionKey();

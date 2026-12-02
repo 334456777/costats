@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+using static costats.Infrastructure.Windows.NativeMethods;
 
 namespace costats.Infrastructure.Windows;
 
@@ -19,30 +19,17 @@ public sealed class GlassBackdropService
             return;
         }
 
-        int cornerPreference = DWMWCP_ROUND;
-        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPreference, sizeof(int));
+        SetAttribute(hwnd, DwmwaWindowCornerPreference, DwmwcpRound);
 
         // The backdrop takes its tint from the window's immersive dark mode flag.
-        int useDark = dark ? 1 : 0;
-        DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
+        SetAttribute(hwnd, DwmwaUseImmersiveDarkMode, dark ? 1 : 0);
 
         if (IsSupported)
         {
-            int backdropType = DWMSBT_MAINWINDOW;
-            DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdropType, sizeof(int));
+            SetAttribute(hwnd, DwmwaSystemBackdropType, DwmsbtMainWindow);
         }
     }
 
-    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-    private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
-    private const int DWMWCP_ROUND = 2;
-    private const int DWMSBT_MAINWINDOW = 2; // Mica
-
-    [DllImport("dwmapi.dll", PreserveSig = true)]
-    private static extern int DwmSetWindowAttribute(
-        IntPtr hwnd,
-        int dwAttribute,
-        ref int pvAttribute,
-        int cbAttribute);
+    private static void SetAttribute(IntPtr hwnd, int attribute, int value)
+        => DwmSetWindowAttribute(hwnd, attribute, ref value, sizeof(int));
 }

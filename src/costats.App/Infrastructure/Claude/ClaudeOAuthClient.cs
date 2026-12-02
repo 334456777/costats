@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using costats.Application;
 using Serilog;
 
 namespace costats.Infrastructure.Claude;
@@ -16,6 +15,7 @@ public sealed class ClaudeOAuthClient
     private const string BaseUrl = "https://api.anthropic.com";
     private const string BetaHeader = "oauth-2025-04-20";
     private const string FallbackVersion = "2.1.0";
+    private const string ServiceName = "Claude 用量接口";
     private static readonly TimeSpan DefaultRateLimitBackoff = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan MaxRateLimitBackoff = TimeSpan.FromHours(1);
 
@@ -30,7 +30,7 @@ public sealed class ClaudeOAuthClient
         _http = http ?? ClaudeHttp.Client;
     }
 
-    public sealed record OAuthProfile(string? Email, string? OrganizationName, string? OrganizationUuid);
+    public sealed record OAuthProfile(string? Email, string? OrganizationName);
 
     public async Task<ClaudeUsageSnapshot> FetchUsageAsync(
         ClaudeCredentials credentials,
@@ -136,15 +136,17 @@ public sealed class ClaudeOAuthClient
 
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
             var root = document.RootElement;
-            JsonElement account = default, org = default;
-            var hasAccount = root.TryGetProperty("account", out account) && account.ValueKind == JsonValueKind.Object;
-            var hasOrg = root.TryGetProperty("organization", out org) && org.ValueKind == JsonValueKind.Object;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
 
-            var email = (hasAccount ? FirstString(account, "email_address", "emailAddress", "email") : null)
-                ?? FirstString(root, "email_address", "emailAddress", "email");
-            var orgName = hasOrg ? FirstString(org, "name") : null;
-            var orgUuid = (hasOrg ? FirstString(org, "uuid") : null) ?? FirstString(root, "organization_uuid", "organizationUuid");
-            return new OAuthProfile(email, orgName, orgUuid);
+            // GetTrimmedString yields null for a missing or non-object "account"/"organization".
+            var account = root.TryGetProperty("account", out var a) ? a : default;
+            var organization = root.TryGetProperty("organization", out var o) ? o : default;
+            var email = account.GetTrimmedString("email_address", "emailAddress", "email")
+                ?? root.GetTrimmedString("email_address", "emailAddress", "email");
+            return new OAuthProfile(email, organization.GetTrimmedString("name"));
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
         {
@@ -159,18 +161,7 @@ public sealed class ClaudeOAuthClient
         request.Headers.TryAddWithoutValidation("anthropic-beta", BetaHeader);
         request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
         ClaudeHttp.AcceptJson(request);
-        try
-        {
-            return await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Network("Claude 用量接口", ex), ex);
-        }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Timeout("Claude 用量接口"), ex);
-        }
+        return await ClaudeHttp.SendAsync(_http, request, ServiceName, cancellationToken).ConfigureAwait(false);
     }
 
     public static ClaudeUsageSnapshot Map(ClaudeUsageParser.ParsedUsage usage, ClaudeCredentials credentials, DateTimeOffset now)
@@ -181,8 +172,7 @@ public sealed class ClaudeOAuthClient
         if (usage.ExtraUsage is { IsEnabled: true } raw && raw.LimitCents > 0)
         {
             // OAuth extra usage is always reported in cents, including Enterprise spend-only responses.
-            var isSpendLimit = !usage.HasQuotaWindow || plan == "Enterprise";
-            extra = new ClaudeExtraUsage((decimal)raw.UsedCents / 100m, (decimal)raw.LimitCents / 100m, raw.Currency, isSpendLimit);
+            extra = raw.ToExtraUsage(isSpendLimit: !usage.HasQuotaWindow || plan == "Enterprise");
         }
 
         if (!usage.HasQuotaWindow && extra is null && usage.CloudCredits is null)
@@ -212,19 +202,5 @@ public sealed class ClaudeOAuthClient
         if (string.IsNullOrWhiteSpace(raw)) return null;
         var token = raw.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[0];
         return token.Length == 0 ? null : token;
-    }
-
-    private static string? FirstString(JsonElement element, params string[] keys)
-    {
-        foreach (var key in keys)
-        {
-            if (element.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
-                && value.GetString()?.Trim() is { Length: > 0 } text)
-            {
-                return text;
-            }
-        }
-
-        return null;
     }
 }
