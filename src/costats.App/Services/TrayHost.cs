@@ -156,7 +156,7 @@ namespace costats.App.Services
 
         private Task RefreshSelectedProviderAsync()
         {
-            return _viewModel.RefreshSelectedProviderSilentlyAsync();
+            return _viewModel.RefreshSilentlyAsync();
         }
 
         public void HideWidget()

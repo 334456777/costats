@@ -7,11 +7,6 @@ public sealed class AppSettings
     public bool StartAtLogin { get; set; } = false;
 
     /// <summary>
-    /// Whether the GitHub Copilot personal usage provider is enabled.
-    /// </summary>
-    public bool CopilotEnabled { get; set; } = false;
-
-    /// <summary>
     /// Claude quota source: "Auto" (OAuth → CLI → Web), "OAuth", "Web" or "CLI".
     /// </summary>
     public string ClaudeUsageSource { get; set; } = "Auto";

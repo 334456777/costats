@@ -122,7 +122,6 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Header -->
@@ -137,8 +136,8 @@
             <!-- Divider -->
             <Border Grid.Row="1" Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,16" />
 
-            <!-- Settings Content (scrolls when taller than MaxHeight) -->
-            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-12,0" Padding="0,0,12,0">
+            <!-- Settings content scrolls with the mouse wheel when taller than MaxHeight; the scrollbar stays hidden -->
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
 
                 <!-- System Section -->
@@ -235,92 +234,9 @@
                     <TextBlock Text="Break down Admin API spend by workspace" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
                 </CheckBox>
 
-                <!-- Divider -->
-                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,16,0,16" />
-
-                <!-- Copilot Section -->
-                <TextBlock Text="COPILOT" FontSize="10" FontWeight="SemiBold"
-                           Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,12" />
-
-                <CheckBox IsChecked="{Binding CopilotEnabled}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
-                    <TextBlock Text="Enable GitHub Copilot usage" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                </CheckBox>
-                <TextBlock Text="Connect a GitHub personal access token to fetch usage data."
-                           FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="30,0,0,12" TextWrapping="Wrap" />
-
-                <TextBlock Text="Personal access token" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                <Grid Margin="0,6,0,8">
-                    <PasswordBox x:Name="CopilotTokenBox" Height="28"
-                                 IsEnabled="{Binding IsCopilotTokenBusy, Converter={x:Static local:BoolNegationConverter.Instance}}" />
-                    <TextBlock Text="********" FontSize="12" Foreground="{StaticResource TextFaintBrush}" Margin="10,0,10,0"
-                               HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasCopilotToken}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding ElementName=CopilotTokenBox, Path=IsKeyboardFocused}" Value="True">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Grid>
-
-                <DockPanel Margin="0,0,0,6">
-                    <Button Content="Save token"
-                            Click="OnSaveCopilotTokenClick"
-                            IsEnabled="{Binding IsCopilotTokenBusy, Converter={x:Static local:BoolNegationConverter.Instance}}"
-                            Style="{StaticResource SettingsButton}"
-                            DockPanel.Dock="Left" />
-                    <Button Content="Clear token"
-                            Command="{Binding ClearCopilotTokenCommand}"
-                            IsEnabled="{Binding IsCopilotTokenBusy, Converter={x:Static local:BoolNegationConverter.Instance}}"
-                            Style="{StaticResource SettingsButton}"
-                            DockPanel.Dock="Right" />
-                </DockPanel>
-
-                <TextBlock Text="{Binding CopilotTokenStatus}" FontSize="11" Foreground="{StaticResource TextFaintBrush}"
-                           Visibility="{Binding CopilotTokenStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
-
-                <!-- Divider -->
-                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,16,0,16" />
-
-                <!-- Updates Section -->
-                <TextBlock Text="UPDATES" FontSize="10" FontWeight="SemiBold"
-                           Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,12" />
-
-                <DockPanel>
-                    <Button Content="Check for updates"
-                            Command="{Binding CheckForUpdatesCommand}"
-                            IsEnabled="{Binding IsCheckingForUpdates, Converter={x:Static local:BoolNegationConverter.Instance}}"
-                            Style="{StaticResource SettingsButton}"
-                            DockPanel.Dock="Right" HorizontalAlignment="Right" />
-                    <TextBlock Text="{Binding UpdateStatusText}"
-                               FontSize="11" Foreground="{StaticResource TextFaintBrush}"
-                               VerticalAlignment="Center"
-                               Visibility="{Binding UpdateStatusText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
-                </DockPanel>
-
             </StackPanel>
             </ScrollViewer>
 
-            <!-- Footer -->
-            <StackPanel Grid.Row="3" Margin="0,16,0,0">
-                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,12" />
-                <DockPanel>
-                    <TextBlock Text="{Binding Version, StringFormat='v{0}'}"
-                               FontSize="11" Foreground="{StaticResource TextMutedBrush}"
-                               DockPanel.Dock="Right" HorizontalAlignment="Right"
-                               VerticalAlignment="Center" />
-                    <TextBlock Text="Changes are saved automatically."
-                               FontSize="11" Foreground="{StaticResource TextFaintBrush}"
-                               DockPanel.Dock="Left" VerticalAlignment="Center" />
-                </DockPanel>
-            </StackPanel>
         </Grid>
     </Border>
 </Window>

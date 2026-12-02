@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-costats is a Windows tray app (WPF, .NET 10, `net10.0-windows`) that shows live usage quotas, token counts and spend for Codex, Claude Code and, optionally, GitHub Copilot. The Claude provider is a Windows port of [CodexBar](https://github.com/steipete/CodexBar)'s Claude support. Its upstream behavior is documented in CodexBar's `docs/claude.md`.
+costats is a Windows tray app (WPF, .NET 10, `net10.0-windows`) that shows live Claude Code usage quotas, token counts and spend. The repository was trimmed to Claude only on purpose: Codex, Copilot, multi-account support and self-update were removed. The Claude provider is a Windows port of [CodexBar](https://github.com/steipete/CodexBar)'s Claude support. Its upstream behavior is documented in CodexBar's `docs/claude.md`.
 
 ## Commands
 
@@ -39,15 +39,12 @@ The layers follow a strict dependency chain: `Core` ← `Application` ← `Infra
   - When several sources share a provider id, `SourceSelector` picks the best reading.
   - `AppSettings` is a mutable singleton. The settings window changes it live, and sources re-read it on every refresh.
 - **costats.Infrastructure**: data sources.
-  - `Providers/` holds the Codex and Copilot sources.
   - `Claude/` is the Claude provider. Its pieces are described in the next section.
-  - `Expense/LogDigestor` and `Usage/UsageLogScanner` are Codex-only.
   - `Security/CredentialVault` stores secrets in Windows Credential Manager under `CredentialKeys`.
 - **costats.App**: the WPF app.
   - `App.xaml.cs` builds the generic host and the DI container. There is one `ClaudeSource` (provider id `claude`) for the default Claude Code login; multi-account support was removed on purpose.
-  - `PulseViewModel` subscribes to the pulse stream and maps each reading to a `ProviderPulseViewModel`, which the glass widget (`GlassWidgetWindow.xaml`) binds to.
+  - `PulseViewModel` subscribes to the pulse stream and maps the Claude reading to a `ProviderPulseViewModel`, which the glass widget (`GlassWidgetWindow.xaml`) binds to. The widget and settings window hide their scrollbars; content scrolls with the mouse wheel.
   - Usage bars draw a pace tick (where usage would be at an even rate) through the `PaceMarker` attached properties in the bar template.
-  - `Services/Updates/` stages self-updates from GitHub Releases. The updates are applied by `apply-update.ps1` on the next startup.
 
 ### Claude provider (`src/costats.Infrastructure/Claude/`)
 
@@ -70,7 +67,7 @@ The layers follow a strict dependency chain: `Core` ← `Application` ← `Infra
    - Per-file byte offsets are cached in `%LOCALAPPDATA%\costats\cache\claude-cost-*.json`.
    - Rows are deduplicated by `message.id + requestId`: within a file the final streaming chunk wins, and across files the non-sidechain copy is preferred.
    - Cost is computed per request at report time by `ClaudePricing`, so price changes apply without rescanning.
-3. **Admin API.** `ClaudeAdminApiClient` reads organization spend. It runs only for the default account and only when a key is saved or `ANTHROPIC_ADMIN_KEY` is set.
+3. **Admin API.** `ClaudeAdminApiClient` reads organization spend. It runs only when a key is saved or `ANTHROPIC_ADMIN_KEY` is set.
 4. **Status page.** `ClaudeStatusPageClient` polls status.claude.com, with a 5-minute cache.
 
 Conventions to keep when changing this provider:
@@ -85,4 +82,3 @@ Conventions to keep when changing this provider:
 - Settings: `%LOCALAPPDATA%\costats\settings.json`
 - Logs: `%LOCALAPPDATA%\costats\logs\`
 - Latest pulse snapshot: `%LOCALAPPDATA%\costats\snapshots\pulse.json`
-- Codex logs: `CODEX_HOME` or `~/.codex`. `docs/COPILOT.md` covers the unofficial Copilot endpoint.

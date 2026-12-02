@@ -57,7 +57,7 @@ param(
     [string]$PublisherDisplayName = "fmdz",
     [string]$PackageName = "fmdz387.costats",
     [string]$DisplayName = "costats",
-    [string]$Description = "Usage statistics for Claude and Codex AI coding assistants",
+    [string]$Description = "Claude Code usage quotas, tokens and spend in the Windows tray",
     [string]$AppInstallerUri,
     [string]$MsixUri,
     [string]$CertificatePath,

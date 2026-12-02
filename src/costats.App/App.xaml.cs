@@ -2,7 +2,6 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using costats.App.Services;
-using costats.App.Services.Updates;
 using costats.App.ViewModels;
 using costats.Application.Abstractions;
 using costats.Application.Pulse;
@@ -11,7 +10,6 @@ using costats.Application.Settings;
 using costats.Application.Shell;
 using costats.Core.Pulse;
 using costats.Infrastructure.Claude;
-using costats.Infrastructure.Providers;
 using costats.Infrastructure.Pulse;
 using costats.Infrastructure.Security;
 using costats.Infrastructure.Settings;
@@ -30,7 +28,6 @@ namespace costats.App
     {
         private IHost? _host;
         private SingleInstanceCoordinator? _singleInstance;
-        private StartupUpdateCoordinator? _updateCoordinator;
 
         protected override void OnStartup(System.Windows.StartupEventArgs e)
         {
@@ -95,15 +92,6 @@ namespace costats.App
         {
             try
             {
-                var startupConfiguration = BuildStartupConfiguration();
-                _updateCoordinator = new StartupUpdateCoordinator(UpdateOptions.FromConfiguration(startupConfiguration));
-                if (await _updateCoordinator.TryApplyPendingUpdateAsync(CancellationToken.None).ConfigureAwait(false))
-                {
-                    Log.Information("Pending update is being applied, shutting down for update");
-                    await Dispatcher.InvokeAsync(() => Shutdown(0));
-                    return;
-                }
-
                 var settingsStore = new JsonSettingsStore();
                 var settings = await settingsStore.LoadAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -113,16 +101,6 @@ namespace costats.App
                     LogFireAndForget(StartListenerAsync(tray), "SingleInstanceListener");
                     tray.ShowWidget();
                 });
-
-                if (_updateCoordinator is not null)
-                {
-                    // Use a timeout so a stalled download never holds the semaphore forever
-                    var backgroundCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-                    LogFireAndForget(
-                        Task.Run(() => _updateCoordinator.CheckAndStageUpdateAsync(backgroundCts.Token)),
-                        "UpdateCheck");
-                }
-
             }
             catch (Exception ex)
             {
@@ -134,15 +112,6 @@ namespace costats.App
                     MessageBoxImage.Error);
                 Shutdown(1);
             }
-        }
-
-        private static IConfiguration BuildStartupConfiguration()
-        {
-            return new ConfigurationBuilder()
-                .SetBasePath(AppContext.BaseDirectory)
-                .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
-                .AddJsonFile("appsettings.Development.json", optional: true, reloadOnChange: false)
-                .Build();
         }
 
         /// <summary>
@@ -228,11 +197,6 @@ namespace costats.App
                     services.AddSingleton<ISettingsStore>(settingsStore);
                     services.AddSingleton(settings);
 
-                    if (_updateCoordinator is not null)
-                    {
-                        services.AddSingleton(_updateCoordinator);
-                    }
-
                     services.AddOptions<PulseOptions>()
                         .Configure<AppSettings>((options, appSettings) =>
                         {
@@ -244,9 +208,6 @@ namespace costats.App
 
                     services.AddSingleton<PulseBroadcaster>();
                     services.AddSingleton<ISourceSelector, SourceSelector>();
-                    services.AddSingleton<CopilotUsageFetcher>();
-                    services.AddSingleton<ISignalSource, CodexLogSource>();
-                    services.AddSingleton<ISignalSource, CopilotPersonalSource>();
                     services.AddSingleton<ClaudeStatusPageClient>();
                     services.AddSingleton<ISignalSource>(sp => new ClaudeSource(
                         sp.GetRequiredService<AppSettings>(),
