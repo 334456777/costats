@@ -28,7 +28,38 @@ public class UsagePaceTests
         Assert.Equal(PaceStage.FarAhead, pace.Stage);
         Assert.False(pace.WillLastToReset);
         Assert.Equal(TimeSpan.FromDays(1).TotalHours, pace.EtaUntilExhausted!.Value.TotalHours, 3);
-        Assert.Equal("Pace: 36% in deficit · Runs out in 1d", UsageFormatter.FormatPace(pace, Now));
+        Assert.Equal("比匀速多用 36% · 约 1 天后用完", UsageFormatter.FormatPace(pace));
+    }
+
+    [Theory]
+    [InlineData(45, "45 分钟")]
+    [InlineData(60, "1 小时")]
+    [InlineData(233, "3 小时 53 分钟")]
+    [InlineData(1440, "1 天")]
+    [InlineData(3180, "2 天 5 小时")]
+    public void DurationsAreChinese(int minutes, string expected)
+    {
+        Assert.Equal(expected, UsageFormatter.FormatDuration(TimeSpan.FromMinutes(minutes)));
+    }
+
+    [Theory]
+    [InlineData(9_876L, "9876")]
+    [InlineData(15_000L, "1.5万")]
+    [InlineData(21_800_000L, "2180万")]
+    [InlineData(2_180_000_000L, "21.8亿")]
+    public void TokenCountsUseWanAndYi(long tokens, string expected)
+    {
+        Assert.Equal(expected, UsageFormatter.FormatTokenCount(tokens));
+    }
+
+    [Fact]
+    public void RelativeTimesAndResetsAreChinese()
+    {
+        Assert.Equal("刚刚", UsageFormatter.FormatRelativeTime(Now.AddSeconds(-20), Now));
+        Assert.Equal("5 分钟前", UsageFormatter.FormatRelativeTime(Now.AddMinutes(-5), Now));
+        Assert.Equal("3 小时前", UsageFormatter.FormatRelativeTime(Now.AddHours(-3), Now));
+        Assert.Equal("即将", UsageFormatter.Until(Now.AddMinutes(-1), Now));
+        Assert.Equal("1 分钟后", UsageFormatter.Until(Now.AddSeconds(10), Now));
     }
 
     [Fact]

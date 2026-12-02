@@ -102,7 +102,7 @@ public class ClaudeWebAdminBuilderTests
         Assert.Equal(13.505m, snapshot.Last7DaysUsd);
         Assert.Equal(18.505m, snapshot.Last30DaysUsd);
         Assert.Equal(5_000_000_035L, snapshot.Last30DaysTokens);
-        Assert.Equal(["wrk_a", "wrk_b", "Default"], snapshot.Workspaces!.Select(w => w.Name));
+        Assert.Equal(["wrk_a", "wrk_b", "默认"], snapshot.Workspaces!.Select(w => w.Name));
     }
 
     [Fact]
@@ -120,10 +120,11 @@ public class ClaudeWebAdminBuilderTests
 
         var lane = Assert.Single(reading.Usage!.ExtraLanes!);
         Assert.Equal("claude-extra-usage", lane.Id);
-        Assert.Equal("Spend limit", lane.Title);
+        Assert.Equal("支出上限", lane.Title);
+        Assert.Equal("$25.00 / $100.00", lane.Spend);
         Assert.Equal(25, lane.UsedPercent);
         Assert.Equal(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero), lane.ResetsAt);
-        Assert.Null(reading.Usage.SessionUsed);
+        Assert.Null(reading.Usage.Session);
         Assert.Null(reading.Usage.SpendingBucket);
     }
 
@@ -136,7 +137,7 @@ public class ClaudeWebAdminBuilderTests
             FetchedAt = Now.AddMinutes(-40),
             Session = new ClaudeRateWindow(12.6, Now.AddHours(2)),
             Weekly = new ClaudeRateWindow(45, Now.AddDays(3)),
-            ExtraWindows = [new ClaudeNamedWindow("claude-weekly-scoped-fable", "Fable only", new ClaudeRateWindow(3, Now.AddDays(3)))],
+            ExtraWindows = [new ClaudeNamedWindow("claude-weekly-scoped-fable", "仅 Fable", new ClaudeRateWindow(3, Now.AddDays(3)))],
             ExtraUsage = new ClaudeExtraUsage(5m, 50m, "USD", false),
             ResetCredits = new ClaudeResetCredits([Now.AddDays(2), null]),
             CloudCredits = new ClaudeCloudCredits(50m, 10m, 40m, Now.AddDays(10), false),
@@ -145,20 +146,21 @@ public class ClaudeWebAdminBuilderTests
         };
 
         var fresh = Build(snapshot);
-        Assert.Equal(12.6, fresh.Usage!.SessionPercent);
-        Assert.Equal(13, fresh.Usage.SessionUsed);
-        Assert.Equal("Fable only", Assert.Single(fresh.Usage.ExtraLanes!).Title);
+        Assert.Equal(12.6, fresh.Usage!.Session!.UsedPercent);
+        Assert.Equal(TimeSpan.FromHours(5), fresh.Usage.Session.Window);
+        Assert.Equal("每周额度", fresh.Usage.Week!.Title);
+        Assert.Equal("仅 Fable", Assert.Single(fresh.Usage.ExtraLanes).Title);
         Assert.Equal(BucketKind.OverageSpend, fresh.Usage.SpendingBucket!.Kind);
-        Assert.Contains(fresh.Usage.Details!, d => d.Id == "claude-reset-credits" && d.Value == "2 available");
-        Assert.Contains(fresh.Usage.Details!, d => d.Id == "claude-cloud-credits" && d.Value.StartsWith("$40.00 of $50.00", StringComparison.Ordinal));
-        Assert.Equal("Max 5x", fresh.Identity!.Plan);
-        Assert.Equal(ReadingConfidence.High, fresh.Confidence);
+        Assert.Contains(fresh.Usage.Details!, d => d.Id == "claude-reset-credits" && d.Value == "可用 2 次");
+        Assert.Contains(fresh.Usage.Details!, d => d.Id == "claude-cloud-credits" && d.Value == "剩余 $40.00 / $50.00");
+        Assert.Equal("Max 5x", fresh.Plan);
+        Assert.Equal("40 分钟前更新 · 来自 Claude 命令行 · me@example.com", fresh.StatusSummary);
 
         // Saved resets are live-only: stale data never shows them.
-        var stale = Build(snapshot, stale: true, error: "Claude CLI timed out");
+        var stale = Build(snapshot, stale: true, error: "Claude 命令行 45 秒内没有完成，已中止。");
         Assert.DoesNotContain(stale.Usage!.Details!, d => d.Id == "claude-reset-credits");
-        Assert.StartsWith("Stale", stale.StatusSummary);
-        Assert.Equal("Claude CLI timed out", stale.Error);
+        Assert.StartsWith("数据已过期 · 40 分钟前更新", stale.StatusSummary);
+        Assert.Equal("Claude 命令行 45 秒内没有完成，已中止。", stale.Error);
     }
 
     [Fact]
@@ -169,38 +171,76 @@ public class ClaudeWebAdminBuilderTests
             Source = ClaudeDataSource.OAuth,
             FetchedAt = Now,
             Weekly = new ClaudeRateWindow(10, null),
-            ModelWeekly = new ClaudeNamedWindow("claude-weekly-sonnet", "Sonnet only", new ClaudeRateWindow(1, null)),
+            ModelWeekly = new ClaudeNamedWindow("claude-weekly-sonnet", "仅 Sonnet", new ClaudeRateWindow(1, null)),
             CloudCredits = new ClaudeCloudCredits(50m, 10m, 40m, null, false)
         };
 
         var reading = Build(snapshot, settings: new AppSettings { ClaudeShowModelWindows = false, ClaudeShowCredits = false });
 
-        Assert.Empty(reading.Usage!.ExtraLanes!);
+        Assert.Empty(reading.Usage!.ExtraLanes);
         Assert.DoesNotContain(reading.Usage.Details!, d => d.Id == "claude-cloud-credits");
     }
 
     [Fact]
     public void DegradedStatusGetsItsOwnCardNotADetailRow()
     {
-        var health = new ServiceHealth("major", "Partial outage", Now);
+        var health = new ServiceHealth("major", Now);
         var reading = Build(new ClaudeUsageSnapshot { Source = ClaudeDataSource.OAuth, FetchedAt = Now, Weekly = new ClaudeRateWindow(1, null) }, health: health);
         Assert.Equal(health, reading.Health);
-        Assert.Empty(reading.Usage!.Details!);
+        Assert.Empty(reading.Usage!.Details);
 
-        var vm = ProviderPulseViewModel.FromReading(reading, "claude", "Claude");
+        var vm = ProviderPulseViewModel.FromReading(reading, Now);
         Assert.True(vm.HasServiceIssue);
-        Assert.Equal("Partial outage", vm.ServiceStatusText);
-        Assert.Equal("Critical", vm.ServiceStatusTone);
+        Assert.Equal("部分服务中断", vm.ServiceStatusText);
+        Assert.True(vm.IsServiceCritical);
 
-        var minor = ProviderPulseViewModel.FromReading(
-            reading with { Health = new ServiceHealth("minor", "Partially Degraded Service", Now) }, "claude", "Claude");
-        Assert.Equal("Partially Degraded Service", minor.ServiceStatusText);
-        Assert.Equal("Warning", minor.ServiceStatusTone);
+        var minor = ProviderPulseViewModel.FromReading(reading with { Health = health with { Indicator = "minor" } }, Now);
+        Assert.Equal("部分服务降级", minor.ServiceStatusText);
+        Assert.False(minor.IsServiceCritical);
 
-        var healthy = ProviderPulseViewModel.FromReading(reading with { Health = health with { Indicator = "none" } }, "claude", "Claude");
+        var healthy = ProviderPulseViewModel.FromReading(reading with { Health = health with { Indicator = "none" } }, Now);
         Assert.False(healthy.HasServiceIssue);
 
         Assert.Equal("minor", ClaudeStatusPageClient.Parse("""{ "status": { "indicator": "minor", "description": "Minor Service Outage" } }""", Now)!.Indicator);
+    }
+
+    [Fact]
+    public void WidgetListsSessionWeekThenExtraMetersInChinese()
+    {
+        var snapshot = new ClaudeUsageSnapshot
+        {
+            Source = ClaudeDataSource.OAuth,
+            FetchedAt = Now,
+            Session = new ClaudeRateWindow(30, Now.AddHours(2.5)),
+            Weekly = new ClaudeRateWindow(50, null, "重置时间：Dec 5"),
+            ModelWeekly = new ClaudeNamedWindow("claude-weekly-sonnet", "仅 Sonnet", new ClaudeRateWindow(10, Now.AddDays(1))),
+            ExtraUsage = new ClaudeExtraUsage(5m, 50m, "USD", false)
+        };
+
+        var vm = ProviderPulseViewModel.FromReading(Build(snapshot), Now);
+
+        Assert.Equal(["5 小时额度", "每周额度", "仅 Sonnet"], vm.Lanes.Select(l => l.Title));
+        var session = vm.Lanes[0];
+        Assert.Equal("已用 30%", session.UsageLabel);
+        Assert.Equal("2 小时 30 分钟后重置", session.ResetText);
+        Assert.Equal("比匀速少用 20% · 能撑到重置", session.PaceText);
+        Assert.Equal("重置时间：Dec 5", vm.Lanes[1].ResetText);
+        Assert.False(vm.Lanes[1].HasPace);
+        Assert.Equal("超额用量：$5.00 / $50.00 · 30 天 12 小时后重置", vm.ExtraUsageLabel);
+        Assert.True(vm.HasExtraUsageBar);
+    }
+
+    [Fact]
+    public void NoReadingShowsTheErrorInTheHeaderOnly()
+    {
+        var reading = ClaudeReadingBuilder.Build(new ClaudeReadingBuilder.Inputs(
+            null, false, "未找到 Claude 登录信息，请运行 claude 登录。", null, null, null, null, new AppSettings(), Now));
+
+        var vm = ProviderPulseViewModel.FromReading(reading, Now);
+
+        Assert.Equal("未找到 Claude 登录信息，请运行 claude 登录。", vm.StatusSummary);
+        Assert.False(vm.HasError);
+        Assert.False(vm.HasQuotas);
     }
 
     private static ProviderReading Build(
@@ -210,5 +250,5 @@ public class ClaudeWebAdminBuilderTests
         AppSettings? settings = null,
         ServiceHealth? health = null)
         => ClaudeReadingBuilder.Build(new ClaudeReadingBuilder.Inputs(
-            "claude", "Claude", snapshot, stale, error, null, null, null, health, settings ?? new AppSettings(), Now));
+            snapshot, stale, error, null, null, null, health, settings ?? new AppSettings(), Now));
 }

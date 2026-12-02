@@ -2,7 +2,7 @@ using costats.Core.Pulse;
 
 namespace costats.App.ViewModels;
 
-/// <summary>An extra quota meter (model-scoped weekly, Daily Routines, monthly spend cap).</summary>
+/// <summary>A quota meter: title, percentage, bar with pace tick, reset time and pace line.</summary>
 public sealed record QuotaLaneViewModel(
     string Title,
     double Progress,
@@ -18,23 +18,23 @@ public sealed record QuotaLaneViewModel(
     {
         var used = Math.Clamp(lane.UsedPercent, 0, 100);
         var resetText = lane.ResetsAt is { } resets
-            ? $"Resets {UsageFormatter.ResetCountdown(resets, now)}"
+            ? $"{UsageFormatter.Until(resets, now)}重置"
             : lane.ResetDescription ?? string.Empty;
 
         var pace = lane.ResetsAt is { } at && lane.Window is { } window
             ? UsagePace.Calculate(used, at, window, now)
             : null;
 
-        var label = lane.Id == "claude-extra-usage" && lane.ResetDescription is { } spend
+        var label = lane.Spend is { } spend
             ? $"{Math.Round(used):0}% · {spend}"
-            : $"{Math.Round(used):0}% used";
+            : $"已用 {Math.Round(used):0}%";
 
         return new QuotaLaneViewModel(
             lane.Title,
             used / 100.0,
             label,
             resetText,
-            UsageFormatter.FormatPace(pace, now) ?? string.Empty,
+            UsageFormatter.FormatPace(pace) ?? string.Empty,
             pace is null ? double.NaN : pace.ExpectedUsedPercent / 100.0,
             PaceStyle.ToneFor(pace));
     }

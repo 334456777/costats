@@ -15,8 +15,6 @@ public static class ClaudeReadingBuilder
     private static readonly CultureInfo Us = CultureInfo.GetCultureInfo("en-US");
 
     public sealed record Inputs(
-        string ProviderId,
-        string DisplayName,
         ClaudeUsageSnapshot? Snapshot,
         bool SnapshotIsStale,
         string? Error,
@@ -35,13 +33,7 @@ public static class ClaudeReadingBuilder
 
         if (snapshot is null && input.Cost is null && input.Admin is null)
         {
-            return new ProviderReading(
-                Usage: null,
-                Identity: null,
-                StatusSummary: input.Error ?? "No Claude usage data available",
-                CapturedAt: now,
-                Confidence: ReadingConfidence.Low,
-                Source: ReadingSource.Unknown)
+            return new ProviderReading(null, null, input.Error ?? "暂无 Claude 用量数据")
             {
                 Health = input.Health,
                 Error = input.Error
@@ -58,12 +50,12 @@ public static class ClaudeReadingBuilder
             {
                 if (snapshot.ModelWeekly is { } modelWeekly)
                 {
-                    lanes.Add(Lane(modelWeekly, WeekDuration));
+                    lanes.Add(Lane(modelWeekly.Id, modelWeekly.Title, modelWeekly.Window, WeekDuration));
                 }
 
                 foreach (var window in snapshot.ExtraWindows)
                 {
-                    lanes.Add(Lane(window, WeekDuration));
+                    lanes.Add(Lane(window.Id, window.Title, window.Window, WeekDuration));
                 }
             }
 
@@ -80,14 +72,13 @@ public static class ClaudeReadingBuilder
                 else
                 {
                     // Spend-only accounts: the monthly cap is the meaningful meter.
-                    var monthStart = reset.AddMonths(-1);
                     lanes.Insert(0, new QuotaLane(
                         "claude-extra-usage",
-                        extra.IsSpendLimit ? "Spend limit" : "Extra usage",
+                        extra.IsSpendLimit ? "支出上限" : "超额用量",
                         extra.UsedPercent,
                         reset,
-                        reset - monthStart,
-                        $"{Money(extra.Used, extra.Currency)} / {Money(extra.Limit, extra.Currency)}"));
+                        reset - reset.AddMonths(-1),
+                        Spend: $"{Money(extra.Used, extra.Currency)} / {Money(extra.Limit, extra.Currency)}"));
                 }
             }
 
@@ -100,7 +91,7 @@ public static class ClaudeReadingBuilder
                 }
                 else
                 {
-                    details.Add(new DetailRow("claude-prepaid", "Credits", Money(balance, currency)));
+                    details.Add(new DetailRow("claude-prepaid", "预付余额", Money(balance, currency)));
                 }
             }
 
@@ -110,13 +101,13 @@ public static class ClaudeReadingBuilder
                 {
                     details.Add(new DetailRow(
                         "claude-subscription",
-                        expires.Date <= now ? "Plan expired" : "Plan expires",
+                        expires.Date <= now ? "套餐已到期" : "套餐到期",
                         BillingDate(expires),
                         Tone: DetailTone.Warning));
                 }
                 else if (subscription.RenewsAt is { } renews)
                 {
-                    details.Add(new DetailRow("claude-subscription", "Plan renews", BillingDate(renews)));
+                    details.Add(new DetailRow("claude-subscription", "套餐续订", BillingDate(renews)));
                 }
             }
 
@@ -128,9 +119,9 @@ public static class ClaudeReadingBuilder
                     var next = available.FirstOrDefault(e => e.HasValue);
                     details.Add(new DetailRow(
                         "claude-reset-credits",
-                        "Limit Reset Credits",
-                        available.Count == 1 ? "1 available" : $"{available.Count} available",
-                        next is { } n ? $"Next expires {UsageFormatter.ResetCountdown(n, now)}" : null));
+                        "免费重置额度",
+                        $"可用 {available.Count} 次",
+                        next is { } n ? $"最早一次 {UsageFormatter.Until(n, now)}过期" : null));
                 }
             }
 
@@ -141,27 +132,27 @@ public static class ClaudeReadingBuilder
 
             if (snapshot.Notice is { } notice)
             {
-                details.Add(new DetailRow("claude-notice", "Note", notice, Tone: DetailTone.Muted));
+                details.Add(new DetailRow("claude-notice", "提示", notice, Tone: DetailTone.Muted));
             }
         }
 
         if (input.Admin is { } admin)
         {
-            details.Add(new DetailRow("claude-admin-today", "API spend today", UsageFormatter.FormatCurrency(admin.TodayUsd)));
-            details.Add(new DetailRow("claude-admin-7d", "API spend · 7d", UsageFormatter.FormatCurrency(admin.Last7DaysUsd)));
+            details.Add(new DetailRow("claude-admin-today", "今日 API 支出", UsageFormatter.FormatCurrency(admin.TodayUsd)));
+            details.Add(new DetailRow("claude-admin-7d", "近 7 天 API 支出", UsageFormatter.FormatCurrency(admin.Last7DaysUsd)));
             details.Add(new DetailRow(
                 "claude-admin-30d",
-                "API spend · 30d",
+                "近 30 天 API 支出",
                 UsageFormatter.FormatCurrency(admin.Last30DaysUsd),
-                admin.Last30DaysTokens > 0 ? $"{UsageFormatter.FormatTokenCount(admin.Last30DaysTokens)} tokens" : null));
+                admin.Last30DaysTokens > 0 ? $"{UsageFormatter.FormatTokenCount(admin.Last30DaysTokens)} token" : null));
             foreach (var workspace in admin.Workspaces?.Take(5) ?? [])
             {
-                details.Add(new DetailRow($"claude-ws-{workspace.Name}", $"Workspace {workspace.Name}", UsageFormatter.FormatCurrency(workspace.CostUsd), "30d"));
+                details.Add(new DetailRow($"claude-ws-{workspace.Name}", $"工作区：{workspace.Name}", UsageFormatter.FormatCurrency(workspace.CostUsd), "近 30 天"));
             }
         }
         else if (input.AdminError is { } adminError)
         {
-            details.Add(new DetailRow("claude-admin-error", "Admin API", adminError, Tone: DetailTone.Warning));
+            details.Add(new DetailRow("claude-admin-error", "管理 API", adminError, Tone: DetailTone.Warning));
         }
 
         if (input.Cost is { } cost)
@@ -172,7 +163,7 @@ public static class ClaudeReadingBuilder
                     $"claude-project-{project.Project}",
                     project.Project,
                     UsageFormatter.FormatCurrency(project.CostUsd),
-                    $"{project.Conversations} chat{(project.Conversations == 1 ? "" : "s")} · {UsageFormatter.FormatTokenCount(project.Tokens)} tokens · 30d",
+                    $"{project.Conversations} 个对话 · {UsageFormatter.FormatTokenCount(project.Tokens)} token · 近 30 天",
                     Tone: DetailTone.Muted));
             }
 
@@ -180,76 +171,46 @@ public static class ClaudeReadingBuilder
             {
                 details.Add(new DetailRow(
                     "claude-unpriced",
-                    "Unpriced models",
+                    "未定价模型",
                     string.Join(", ", cost.UnpricedModels.Take(3)),
-                    $"{UsageFormatter.FormatTokenCount(cost.UnpricedTokens)} tokens excluded from cost",
+                    $"{UsageFormatter.FormatTokenCount(cost.UnpricedTokens)} token 未计入费用",
                     Tone: DetailTone.Muted));
             }
         }
 
-        var session = snapshot?.Session;
-        var weekly = snapshot?.Weekly;
         var usage = new UsagePulse(
-            ProviderId: input.ProviderId,
-            CapturedAt: snapshot?.FetchedAt ?? input.Cost?.Digest.ComputedAt ?? now,
-            SessionUsed: session is null ? null : (long)Math.Round(session.UsedPercent),
-            SessionLimit: session is null ? null : 100,
-            WeekUsed: weekly is null ? null : (long)Math.Round(weekly.UsedPercent),
-            WeekLimit: weekly is null ? null : 100,
+            Session: snapshot?.Session is { } session ? Lane("claude-session", "5 小时额度", session, SessionDuration) : null,
+            Week: snapshot?.Weekly is { } weekly ? Lane("claude-weekly", "每周额度", weekly, WeekDuration) : null,
+            ExtraLanes: lanes,
             SpendingBucket: bucket,
             Consumption: input.Cost?.Digest,
-            SessionWindow: session is null ? null : new QuotaWindow(SessionDuration, session.ResetsAt),
-            WeekWindow: weekly is null ? null : new QuotaWindow(WeekDuration, weekly.ResetsAt),
-            ExtraLanes: lanes,
-            Details: details)
-        {
-            SessionPercent = session?.UsedPercent,
-            WeekPercent = weekly?.UsedPercent
-        };
-
-        var identity = new IdentityCard(
-            input.ProviderId,
-            input.DisplayName,
-            snapshot?.Email,
-            snapshot?.Organization,
-            snapshot?.Plan ?? (input.Admin is not null && snapshot is null ? "API" : null),
-            snapshot is null ? (input.Admin is not null ? "Admin API" : null) : SourceLabel(snapshot.Source));
+            Details: details);
 
         return new ProviderReading(
-            Usage: usage,
-            Identity: identity,
-            StatusSummary: Summary(input),
-            CapturedAt: usage.CapturedAt,
-            Confidence: snapshot is null ? ReadingConfidence.Medium : input.SnapshotIsStale ? ReadingConfidence.Medium : ReadingConfidence.High,
-            Source: snapshot?.Source switch
-            {
-                ClaudeDataSource.OAuth => ReadingSource.Api,
-                ClaudeDataSource.Web => ReadingSource.Cookie,
-                ClaudeDataSource.Cli => ReadingSource.Cli,
-                _ => ReadingSource.LocalLog
-            })
+            usage,
+            snapshot?.Plan ?? (input.Admin is not null && snapshot is null ? "API" : null),
+            Summary(input))
         {
             Health = input.Health,
             Error = input.Error
         };
     }
 
+    /// <summary>Where the quota came from, for the header line.</summary>
     public static string SourceLabel(ClaudeDataSource source) => source switch
     {
-        ClaudeDataSource.OAuth => "OAuth",
-        ClaudeDataSource.Web => "Web",
-        _ => "CLI"
+        ClaudeDataSource.OAuth => "Claude Code 登录",
+        ClaudeDataSource.Web => "claude.ai 网页",
+        _ => "Claude 命令行"
     };
 
     private static string Summary(Inputs input)
     {
-        var now = input.Now;
         if (input.Snapshot is { } snapshot)
         {
             var who = snapshot.Email is { Length: > 0 } email ? $" · {email}" : string.Empty;
-            return input.SnapshotIsStale
-                ? $"Stale · updated {UsageFormatter.FormatRelativeTime(snapshot.FetchedAt, now)} via {SourceLabel(snapshot.Source)}{who}"
-                : $"Updated {UsageFormatter.FormatRelativeTime(snapshot.FetchedAt, now)} via {SourceLabel(snapshot.Source)}{who}";
+            var updated = $"{UsageFormatter.FormatRelativeTime(snapshot.FetchedAt, input.Now)}更新 · 来自 {SourceLabel(snapshot.Source)}{who}";
+            return input.SnapshotIsStale ? $"数据已过期 · {updated}" : updated;
         }
 
         if (input.Error is { } error)
@@ -257,42 +218,43 @@ public static class ClaudeReadingBuilder
             return error;
         }
 
-        return input.Admin is not null ? "Admin API spend" : "Local usage only";
+        return input.Admin is not null ? "管理 API 支出" : "仅本地用量";
     }
 
-    private static QuotaLane Lane(ClaudeNamedWindow window, TimeSpan duration)
-        => new(window.Id, window.Title, window.Window.UsedPercent, window.Window.ResetsAt, duration, window.Window.ResetDescription);
+    private static QuotaLane Lane(string id, string title, ClaudeRateWindow window, TimeSpan duration)
+        => new(id, title, window.UsedPercent, window.ResetsAt, duration, window.ResetDescription);
 
     private static DetailRow CloudCreditsRow(ClaudeCloudCredits cloud, DateTimeOffset now)
     {
         var expired = cloud.ExpiresAt is { } e && e <= now;
         var expiry = cloud.ExpiresAt is { } at
-            ? $"{(expired ? "Expired" : "Expires")} {at.ToUniversalTime().ToString("MMM d, yyyy HH:mm 'UTC'", Us)}"
+            ? $"{UsageFormatter.FormatDate(at.ToLocalTime(), withTime: true)} {(expired ? "已过期" : "到期")}"
             : null;
 
         if (expired)
         {
-            return new DetailRow("claude-cloud-credits", "Cloud credits", "Expired", expiry, Tone: DetailTone.Muted);
+            return new DetailRow("claude-cloud-credits", "云服务额度", "已过期", expiry, Tone: DetailTone.Muted);
         }
 
         if (cloud.IsLocked)
         {
-            return new DetailRow("claude-cloud-credits", "Cloud credits", "Unavailable", expiry, Tone: DetailTone.Muted);
+            return new DetailRow("claude-cloud-credits", "云服务额度", "不可用", expiry, Tone: DetailTone.Muted);
         }
 
         var progress = cloud.LimitDollars > 0 ? (double)(cloud.UsedDollars / cloud.LimitDollars) : 0;
         return new DetailRow(
             "claude-cloud-credits",
-            "Cloud credits",
-            $"{UsageFormatter.FormatCurrency(cloud.RemainingDollars)} of {UsageFormatter.FormatCurrency(cloud.LimitDollars)} left",
+            "云服务额度",
+            $"剩余 {UsageFormatter.FormatCurrency(cloud.RemainingDollars)} / {UsageFormatter.FormatCurrency(cloud.LimitDollars)}",
             expiry,
             Math.Clamp(progress, 0, 1));
     }
 
+    /// <summary>A date-only value is a calendar day in UTC; a timestamp is shown in local time.</summary>
     private static string BillingDate(ClaudeBillingDate date)
         => date.IsDateOnly
-            ? date.Date.UtcDateTime.ToString("MMM d, yyyy", Us)
-            : date.Date.ToLocalTime().ToString("MMM d, yyyy h:mm tt", Us);
+            ? UsageFormatter.FormatDate(date.Date.ToUniversalTime(), withTime: false)
+            : UsageFormatter.FormatDate(date.Date.ToLocalTime(), withTime: true);
 
     private static string Money(decimal amount, string currency)
         => currency.Equals("USD", StringComparison.OrdinalIgnoreCase)

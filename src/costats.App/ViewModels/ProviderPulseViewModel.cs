@@ -1,344 +1,102 @@
-using CommunityToolkit.Mvvm.ComponentModel;
 using costats.Core.Pulse;
 
 namespace costats.App.ViewModels;
 
-public sealed partial class ProviderPulseViewModel : ObservableObject
+/// <summary>What the widget shows for one reading. A new instance is built on every refresh.</summary>
+public sealed class ProviderPulseViewModel
 {
-    [ObservableProperty]
-    private string providerId = string.Empty;
+    public string StatusSummary { get; init; } = "暂无数据";
 
-    [ObservableProperty]
-    private string displayName = string.Empty;
+    public string PlanText { get; init; } = string.Empty;
 
-    [ObservableProperty]
-    private string statusSummary = "No data";
+    /// <summary>The 5-hour session and weekly meters, then model limits, Daily Routines and spend caps.</summary>
+    public IReadOnlyList<QuotaLaneViewModel> Lanes { get; init; } = [];
 
-    [ObservableProperty]
-    private string planText = string.Empty;
+    public bool HasLanes => Lanes.Count > 0;
 
-    // Session metrics
-    [ObservableProperty]
-    private double sessionProgress;
+    /// <summary>Extra usage against its monthly cap, or the prepaid balance.</summary>
+    public string ExtraUsageLabel { get; init; } = string.Empty;
 
-    [ObservableProperty]
-    private string sessionUsageLabel = "--";
+    public double ExtraUsageProgress { get; init; }
 
-    [ObservableProperty]
-    private string sessionResetText = string.Empty;
+    public bool HasExtraUsage => ExtraUsageLabel.Length > 0;
 
-    [ObservableProperty]
-    private string sessionPaceText = string.Empty;
+    /// <summary>A prepaid balance has no cap, so it gets no bar.</summary>
+    public bool HasExtraUsageBar { get; init; }
 
-    // Expected share of the window used by now (0–1); NaN when there is no pace.
-    [ObservableProperty]
-    private double sessionPaceProgress = double.NaN;
+    public bool HasQuotas => HasLanes || HasExtraUsage;
 
-    [ObservableProperty]
-    private string sessionPaceTone = PaceStyle.Neutral;
+    // Cost and tokens from local Claude Code transcripts
+    public string TodayCostText { get; init; } = "--";
 
-    // Weekly metrics
-    [ObservableProperty]
-    private double weekProgress;
+    public string TodayTokensText { get; init; } = "--";
 
-    [ObservableProperty]
-    private string weekUsageLabel = "--";
+    public string MonthCostText { get; init; } = "--";
 
-    [ObservableProperty]
-    private string weekResetText = string.Empty;
+    public string MonthTokensText { get; init; } = "--";
 
-    [ObservableProperty]
-    private string weekPaceText = string.Empty;
+    /// <summary>Credits, renewal, Admin API spend, top projects.</summary>
+    public IReadOnlyList<DetailRowViewModel> Details { get; init; } = [];
 
-    [ObservableProperty]
-    private double weekPaceProgress = double.NaN;
+    public bool HasDetails => Details.Count > 0;
 
-    [ObservableProperty]
-    private string weekPaceTone = PaceStyle.Neutral;
+    /// <summary>Fetch error shown above data that is still displayed (stale or local-only).</summary>
+    public string ErrorText { get; init; } = string.Empty;
 
-    // Extra usage / Credits
-    [ObservableProperty]
-    private string extraUsageLabel = "--";
+    public bool HasError => ErrorText.Length > 0;
 
-    [ObservableProperty]
-    private double extraUsageProgress;
+    /// <summary>status.claude.com incident, shown in the last card while the service is degraded.</summary>
+    public string ServiceStatusText { get; init; } = string.Empty;
 
-    [ObservableProperty]
-    private bool hasExtraUsage;
+    public bool HasServiceIssue => ServiceStatusText.Length > 0;
 
-    // Cost tracking
-    [ObservableProperty]
-    private string todayCostText = "--";
+    /// <summary>Major and critical incidents are drawn in the critical color, others in the caution color.</summary>
+    public bool IsServiceCritical { get; init; }
 
-    [ObservableProperty]
-    private string monthCostText = "--";
-
-    [ObservableProperty]
-    private bool hasCostData;
-
-    // Token tracking
-    [ObservableProperty]
-    private string todayTokensText = "--";
-
-    [ObservableProperty]
-    private string monthTokensText = "--";
-
-    // Visibility of the primary meters. Claude can omit the 5-hour session window
-    // (weekly-only plans) and the weekly window (spend-only accounts).
-    [ObservableProperty]
-    private bool hasSession = true;
-
-    [ObservableProperty]
-    private bool hasWeek = true;
-
-    // Additional meters (model-scoped weekly, Daily Routines, monthly spend cap)
-    [ObservableProperty]
-    private IReadOnlyList<QuotaLaneViewModel> extraLanes = [];
-
-    [ObservableProperty]
-    private bool hasExtraLanes;
-
-    // Detail rows (reset credits, cloud credits, renewal, Admin API spend, projects)
-    [ObservableProperty]
-    private IReadOnlyList<DetailRowViewModel> details = [];
-
-    [ObservableProperty]
-    private bool hasDetails;
-
-    // Fetch error shown alongside (possibly stale) data
-    [ObservableProperty]
-    private string errorText = string.Empty;
-
-    [ObservableProperty]
-    private bool hasError;
-
-    // status.claude.com incident, shown in the widget's last card while the service is degraded
-    [ObservableProperty]
-    private string serviceStatusText = string.Empty;
-
-    /// <summary>"Warning", or "Critical" for major and critical incidents.</summary>
-    [ObservableProperty]
-    private string serviceStatusTone = "Warning";
-
-    [ObservableProperty]
-    private bool hasServiceIssue;
-
-    public static ProviderPulseViewModel FromReading(ProviderReading reading, string providerId, string displayNameFallback)
+    public static ProviderPulseViewModel FromReading(ProviderReading reading, DateTimeOffset? now = null)
     {
-        var vm = new ProviderPulseViewModel
+        var at = now ?? DateTimeOffset.UtcNow;
+        var usage = reading.Usage;
+        var consumption = usage?.Consumption;
+        var hasCost = consumption is not null
+            && (consumption.TodayTokens.TotalConsumed > 0 || consumption.RollingWindowTokens.TotalConsumed > 0);
+        var (extraLabel, extraProgress, extraBar) = ExtraUsage(usage?.SpendingBucket, at);
+
+        return new ProviderPulseViewModel
         {
-            // Falls back to the source's id when a reading carries no usage (e.g. every Claude source failed).
-            ProviderId = reading.Usage?.ProviderId ?? providerId,
-            DisplayName = displayNameFallback,
-            StatusSummary = FormatStatusSummary(reading),
-            PlanText = reading.Identity?.Plan ?? string.Empty
+            StatusSummary = reading.StatusSummary,
+            PlanText = reading.Plan ?? string.Empty,
+            Lanes = usage is null
+                ? []
+                : new[] { usage.Session, usage.Week }.OfType<QuotaLane>().Concat(usage.ExtraLanes)
+                    .Select(lane => QuotaLaneViewModel.From(lane, at)).ToList(),
+            ExtraUsageLabel = extraLabel,
+            ExtraUsageProgress = extraProgress,
+            HasExtraUsageBar = extraBar,
+            TodayCostText = hasCost ? UsageFormatter.FormatCurrency(consumption!.TodayCostUsd) : "--",
+            TodayTokensText = hasCost ? UsageFormatter.FormatTokenCount(consumption!.TodayTokens.TotalConsumed) : "--",
+            MonthCostText = hasCost ? UsageFormatter.FormatCurrency(consumption!.RollingWindowCostUsd) : "--",
+            MonthTokensText = hasCost ? UsageFormatter.FormatTokenCount(consumption!.RollingWindowTokens.TotalConsumed) : "--",
+            Details = usage?.Details.Select(DetailRowViewModel.From).ToList() ?? [],
+            // Without usage the header line already shows the error.
+            ErrorText = usage is not null ? reading.Error ?? string.Empty : string.Empty,
+            ServiceStatusText = reading.Health is { IsDegraded: true } health ? health.Label : string.Empty,
+            IsServiceCritical = reading.Health is { IsCritical: true }
         };
-
-        PopulateSessionMetrics(vm, reading);
-        PopulateWeekMetrics(vm, reading);
-        PopulateExtraUsage(vm, reading);
-        PopulateCostData(vm, reading);
-        PopulateExtras(vm, reading);
-
-        return vm;
     }
 
-    private static void PopulateSessionMetrics(ProviderPulseViewModel vm, ProviderReading reading)
+    private static (string Label, double Progress, bool HasBar) ExtraUsage(MonetaryBucket? bucket, DateTimeOffset now)
     {
-        var usage = reading.Usage;
-        if (usage is null)
+        var symbol = bucket?.CurrencySymbol;
+        return bucket?.Kind switch
         {
-            return;
-        }
-
-        vm.HasSession = usage.SessionUsed is not null || usage.SessionWindow is not null;
-        var usedPercent = usage.SessionPercent is { } precise
-            ? Math.Clamp(precise, 0, 100)
-            : CalculateUsedPercent(usage.SessionUsed, usage.SessionLimit);
-        vm.SessionProgress = usedPercent / 100.0;
-        vm.SessionUsageLabel = FormatUsageLabel(usedPercent, usage.SessionUsed);
-
-        // Reset text
-        if (usage.SessionWindow?.ResetsAt is { } sessionResets)
-        {
-            vm.SessionResetText = $"Resets {UsageFormatter.ResetCountdown(sessionResets)}";
-
-            // Pace calculation
-            var pace = UsagePace.Calculate(
-                usedPercent,
-                sessionResets,
-                usage.SessionWindow.Duration);
-
-            if (pace is not null)
-            {
-                vm.SessionPaceText = UsageFormatter.FormatPace(pace) ?? string.Empty;
-                vm.SessionPaceProgress = pace.ExpectedUsedPercent / 100.0;
-                vm.SessionPaceTone = PaceStyle.ToneFor(pace);
-            }
-        }
-
-    }
-
-    private static void PopulateWeekMetrics(ProviderPulseViewModel vm, ProviderReading reading)
-    {
-        var usage = reading.Usage;
-        if (usage is null)
-        {
-            return;
-        }
-
-        vm.HasWeek = usage.WeekUsed is not null || usage.WeekWindow is not null;
-        var usedPercent = usage.WeekPercent is { } precise
-            ? Math.Clamp(precise, 0, 100)
-            : CalculateUsedPercent(usage.WeekUsed, usage.WeekLimit);
-        vm.WeekProgress = usedPercent / 100.0;
-        vm.WeekUsageLabel = FormatUsageLabel(usedPercent, usage.WeekUsed);
-
-        // Reset text
-        if (usage.WeekWindow?.ResetsAt is { } weekResets)
-        {
-            vm.WeekResetText = $"Resets {UsageFormatter.ResetCountdown(weekResets)}";
-
-            // Pace calculation
-            var pace = UsagePace.Calculate(
-                usedPercent,
-                weekResets,
-                usage.WeekWindow.Duration);
-
-            if (pace is not null)
-            {
-                vm.WeekPaceText = UsageFormatter.FormatPace(pace) ?? string.Empty;
-                vm.WeekPaceProgress = pace.ExpectedUsedPercent / 100.0;
-                vm.WeekPaceTone = PaceStyle.ToneFor(pace);
-            }
-        }
-
-    }
-
-    private static void PopulateExtraUsage(ProviderPulseViewModel vm, ProviderReading reading)
-    {
-        var bucket = reading.Usage?.SpendingBucket;
-        if (bucket is null)
-        {
-            vm.HasExtraUsage = false;
-            vm.ExtraUsageLabel = "--";
-            return;
-        }
-
-        vm.HasExtraUsage = true;
-
-        switch (bucket.Kind)
-        {
-            case BucketKind.OverageSpend:
-                // Extra usage: spent / monthly cap, plus the monthly rollover
-                var resets = bucket.CycleEndsAt is { } cycleEnd ? $" · resets {UsageFormatter.ResetCountdown(cycleEnd)}" : string.Empty;
-                vm.ExtraUsageLabel = $"Extra usage: {bucket.CurrencySymbol}{bucket.Consumed:F2} / {bucket.CurrencySymbol}{bucket.Ceiling:F2}{resets}";
-                vm.ExtraUsageProgress = bucket.FillRatio;
-                break;
-
-            case BucketKind.PrepaidBalance:
-                // Prepaid credits: remaining balance
-                vm.ExtraUsageLabel = $"Balance: {bucket.CurrencySymbol}{bucket.Available:F2} remaining";
-                vm.ExtraUsageProgress = 0; // No progress bar for prepaid
-                break;
-        }
-    }
-
-    private static void PopulateCostData(ProviderPulseViewModel vm, ProviderReading reading)
-    {
-        var consumption = reading.Usage?.Consumption;
-        if (consumption is null || (consumption.TodayTokens.TotalConsumed == 0 && consumption.RollingWindowTokens.TotalConsumed == 0))
-        {
-            vm.HasCostData = false;
-            return;
-        }
-
-        vm.HasCostData = true;
-
-        // Today's consumption
-        var todayTokens = consumption.TodayTokens.TotalConsumed;
-        var todayCost = consumption.TodayCostUsd;
-        vm.TodayCostText = UsageFormatter.FormatCurrency(todayCost);
-        vm.TodayTokensText = UsageFormatter.FormatTokenCount(todayTokens);
-
-        // Rolling window consumption
-        var windowTokens = consumption.RollingWindowTokens.TotalConsumed;
-        var windowCost = consumption.RollingWindowCostUsd;
-        vm.MonthCostText = UsageFormatter.FormatCurrency(windowCost);
-        vm.MonthTokensText = UsageFormatter.FormatTokenCount(windowTokens);
-    }
-
-    private static void PopulateExtras(ProviderPulseViewModel vm, ProviderReading reading)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var lanes = reading.Usage?.ExtraLanes?.Select(l => QuotaLaneViewModel.From(l, now)).ToList() ?? [];
-        vm.ExtraLanes = lanes;
-        vm.HasExtraLanes = lanes.Count > 0;
-
-        var details = reading.Usage?.Details?.Select(DetailRowViewModel.From).ToList() ?? [];
-        vm.Details = details;
-        vm.HasDetails = details.Count > 0;
-
-        // Surface the fetch error when data is shown anyway (stale or local-only), so the
-        // user knows why quotas did not refresh.
-        if (reading.Error is { Length: > 0 } error && reading.Usage is not null)
-        {
-            vm.ErrorText = error;
-            vm.HasError = true;
-        }
-
-        if (reading.Health is { IsDegraded: true } health)
-        {
-            vm.ServiceStatusText = string.IsNullOrEmpty(health.Description) ? health.Indicator : health.Description;
-            vm.ServiceStatusTone = health.Indicator is "major" or "critical" ? "Critical" : "Warning";
-            vm.HasServiceIssue = true;
-        }
-    }
-
-    private static double CalculateUsedPercent(long? used, long? limit)
-    {
-        if (used is null)
-        {
-            return 0;
-        }
-
-        // Claude readings report percentages with a limit of 100, so `used` is already the percentage.
-        if (limit == 100)
-        {
-            return Math.Clamp(used.Value, 0, 100);
-        }
-
-        if (limit is null || limit <= 0)
-        {
-            return 0;
-        }
-
-        return Math.Clamp((double)used.Value / limit.Value * 100, 0, 100);
-    }
-
-    private static string FormatUsageLabel(double usedPercent, long? used)
-    {
-        if (used is null || used == 0)
-        {
-            return "0% used";
-        }
-
-        return $"{(int)Math.Round(usedPercent)}% used";
-    }
-
-    private static string FormatStatusSummary(ProviderReading reading)
-    {
-        if (reading.StatusSummary is not null)
-        {
-            return reading.StatusSummary;
-        }
-
-        return reading.Source switch
-        {
-            ReadingSource.LocalLog => $"Updated {UsageFormatter.FormatRelativeTime(reading.CapturedAt)}",
-            ReadingSource.Api => "API",
-            ReadingSource.Cli => "CLI",
-            _ => "No data"
+            BucketKind.OverageSpend => (
+                $"超额用量：{symbol}{bucket.Consumed:F2} / {symbol}{bucket.Ceiling:F2}"
+                    + (bucket.CycleEndsAt is { } end ? $" · {UsageFormatter.Until(end, now)}重置" : string.Empty),
+                bucket.FillRatio,
+                true),
+            BucketKind.PrepaidBalance => ($"余额：剩余 {symbol}{bucket.Available:F2}", 0, false),
+            _ => (string.Empty, 0, false)
         };
     }
 }

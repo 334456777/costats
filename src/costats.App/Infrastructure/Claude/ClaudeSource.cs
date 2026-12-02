@@ -1,4 +1,5 @@
 using System.Text.Json;
+using costats.Application;
 using costats.Application.Settings;
 using costats.Core.Pulse;
 using costats.Application.Security;
@@ -15,8 +16,8 @@ namespace costats.Infrastructure.Claude;
 /// </summary>
 public sealed class ClaudeSource
 {
-    public const string ProviderId = "claude";
-    public const string DisplayName = "Claude";
+    // Part of the cost cache file name; unchanged so the existing cache keeps working.
+    private const string CacheId = "claude";
 
     private static readonly TimeSpan CliMinInterval = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan CliBackoffBase = TimeSpan.FromMinutes(5);
@@ -54,11 +55,11 @@ public sealed class ClaudeSource
         _statusPage = statusPage;
         _scanner = new ClaudeCostScanner(
             () => ClaudeConfigPaths.ProjectRoots(),
-            ClaudeCostScanner.DefaultCachePath(ProviderId));
+            ClaudeCostScanner.DefaultCachePath(CacheId));
         _snapshotCachePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "costats", "cache",
-            $"claude-usage-{ProviderId}.json");
+            "claude-usage-zh.json"); // renamed with the Chinese UI: the old file holds English window titles
         _web.SessionKeyRotated += key => _ = SaveRotatedSessionKeyAsync(key);
     }
 
@@ -92,8 +93,6 @@ public sealed class ClaudeSource
 
         var (admin, adminError) = adminTask.Result;
         return ClaudeReadingBuilder.Build(new ClaudeReadingBuilder.Inputs(
-            ProviderId,
-            DisplayName,
             snapshot,
             stale,
             error,
@@ -119,7 +118,7 @@ public sealed class ClaudeSource
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.Warning(ex, "Claude quota fetch failed");
-            return (null, $"Claude usage error: {ex.Message}");
+            return (null, $"读取 Claude 用量失败：{ErrorText.Describe(ex)}");
         }
     }
 
@@ -172,7 +171,7 @@ public sealed class ClaudeSource
         // Report the most actionable failure: anything beats "not configured".
         throw failures.FirstOrDefault(f => f.Kind != ClaudeFetchErrorKind.NotConfigured)
             ?? failures.FirstOrDefault()
-            ?? new ClaudeFetchException(ClaudeFetchErrorKind.NotConfigured, "No Claude login found. Run `claude` to sign in.");
+            ?? new ClaudeFetchException(ClaudeFetchErrorKind.NotConfigured, "未找到 Claude 登录信息，请运行 claude 登录。");
     }
 
     private async Task<ClaudeUsageSnapshot> FetchOAuthAsync(bool allowCliRefresh, CancellationToken cancellationToken)
@@ -181,13 +180,13 @@ public sealed class ClaudeSource
         var credentials = ClaudeConfigPaths.LoadCredentials(configDir)
             ?? throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.NotConfigured,
-                $"No Claude Code login found in {ClaudeConfigPaths.CredentialsPath(configDir)}. Run `claude` to sign in.");
+                $"在 {ClaudeConfigPaths.CredentialsPath(configDir)} 中未找到 Claude Code 登录信息，请运行 claude 登录。");
 
         if (credentials.IsExpired(DateTimeOffset.UtcNow))
         {
             if (!allowCliRefresh || ClaudeCliRunner.ResolveBinary() is null)
             {
-                throw new ClaudeFetchException(ClaudeFetchErrorKind.Unauthorized, "Claude OAuth token expired. Run `claude` once to refresh it.");
+                throw new ClaudeFetchException(ClaudeFetchErrorKind.Unauthorized, "Claude Code 登录已过期，请运行一次 claude 刷新登录。");
             }
 
             // Delegated refresh: Claude Code renews its own token whenever it calls the API, and
@@ -239,7 +238,7 @@ public sealed class ClaudeSource
 
         if (now < _cliBlockedUntil)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.CliFailed, "Claude CLI probe is backing off after recent failures.");
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.CliFailed, "Claude 命令行最近多次失败，稍后再自动重试。");
         }
 
         try
@@ -266,7 +265,7 @@ public sealed class ClaudeSource
         var sessionKey = await LoadSessionKeyAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.NotConfigured,
-                "No claude.ai session cookie saved. Paste your sessionKey in Settings → claude.ai session.");
+                "尚未保存 claude.ai 会话，请在“设置 → claude.ai 会话”中粘贴 sessionKey。");
         return await _web.FetchUsageAsync(sessionKey, cancellationToken).ConfigureAwait(false);
     }
 
@@ -345,6 +344,11 @@ public sealed class ClaudeSource
         catch (ClaudeFetchException ex)
         {
             return (_adminResult?.Snapshot, ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.Warning(ex, "Claude Admin API fetch failed");
+            return (_adminResult?.Snapshot, ErrorText.Describe(ex));
         }
     }
 

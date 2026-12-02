@@ -1,4 +1,5 @@
 using System.Globalization;
+using costats.Application;
 using System.Net;
 using System.Text.Json;
 using costats.Core.Pulse;
@@ -86,7 +87,7 @@ public sealed class ClaudeAdminApiClient
                         var workspace = result.TryGetProperty("workspace_id", out var ws) && ws.ValueKind == JsonValueKind.String
                             && !string.IsNullOrWhiteSpace(ws.GetString())
                             ? ws.GetString()!.Trim()
-                            : "Default";
+                            : "默认";
                         workspaces[workspace] = workspaces.GetValueOrDefault(workspace) + dollars;
                     }
                 }
@@ -151,7 +152,11 @@ public sealed class ClaudeAdminApiClient
             }
             catch (HttpRequestException ex)
             {
-                throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, $"Claude Admin API network error: {ex.Message}", ex);
+                throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Network("Claude 管理 API", ex), ex);
+            }
+            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new ClaudeFetchException(ClaudeFetchErrorKind.Network, ErrorText.Timeout("Claude 管理 API"), ex);
             }
 
             using (response)
@@ -159,10 +164,10 @@ public sealed class ClaudeAdminApiClient
                 var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 if (response.StatusCode != HttpStatusCode.OK)
                 {
-                    var kind = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                        ? ClaudeFetchErrorKind.Unauthorized
-                        : ClaudeFetchErrorKind.Server;
-                    throw new ClaudeFetchException(kind, $"Claude Admin API {endpoint}: HTTP {(int)response.StatusCode}") { HttpStatus = (int)response.StatusCode };
+                    var status = (int)response.StatusCode;
+                    throw response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                        ? new ClaudeFetchException(ClaudeFetchErrorKind.Unauthorized, $"管理 API 密钥无效或权限不足（HTTP {status}）。") { HttpStatus = status }
+                        : new ClaudeFetchException(ClaudeFetchErrorKind.Server, $"Claude 管理 API 的 {endpoint} 接口返回错误（HTTP {status}）。") { HttpStatus = status };
                 }
 
                 pages.Add(body);
@@ -200,7 +205,7 @@ public sealed class ClaudeAdminApiClient
         }
         catch (JsonException ex)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "Claude Admin API returned invalid JSON.", ex);
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "Claude 管理 API 返回的数据无法解析。", ex);
         }
 
         var buckets = new List<(DateOnly, List<JsonElement>)>();

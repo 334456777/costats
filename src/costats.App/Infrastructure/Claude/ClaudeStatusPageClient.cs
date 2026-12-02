@@ -70,8 +70,7 @@ public sealed class ClaudeStatusPageClient
             }
 
             var indicator = status.TryGetProperty("indicator", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() ?? "" : "";
-            var description = status.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() ?? "" : "";
-            return new ServiceHealth(indicator.Trim().ToLowerInvariant(), description.Trim(), checkedAt);
+            return new ServiceHealth(indicator.Trim().ToLowerInvariant(), checkedAt);
         }
         catch (JsonException)
         {

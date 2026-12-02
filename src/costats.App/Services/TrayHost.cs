@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using H.NotifyIcon;
@@ -12,9 +11,6 @@ namespace costats.App.Services
 {
     public sealed class TrayHost : IDisposable
     {
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool DestroyIcon(IntPtr hIcon);
-
         private readonly TaskbarIcon _taskbarIcon;
         private readonly GlassWidgetWindow _widgetWindow;
         private readonly SettingsWindow _settingsWindow;
@@ -53,58 +49,25 @@ namespace costats.App.Services
 
         private static Icon CreateIcon()
         {
-            try
-            {
-                // Load icon from embedded resource
-                var assembly = System.Reflection.Assembly.GetExecutingAssembly();
-                var resourceName = "costats.App.Resources.tray-icon.ico";
-
-                using var stream = assembly.GetManifestResourceStream(resourceName);
-                if (stream is not null)
-                {
-                    return new Icon(stream);
-                }
-            }
-            catch
-            {
-                // Fall through to fallback
-            }
-
-            // Fallback: create a simple colored icon programmatically
-            using var bitmap = new Bitmap(32, 32);
-            using var g = Graphics.FromImage(bitmap);
-
-            g.Clear(Color.Transparent);
-
-            using var bgBrush = new SolidBrush(Color.FromArgb(99, 102, 241)); // Indigo
-            g.FillEllipse(bgBrush, 2, 2, 28, 28);
-
-            using var pen = new Pen(Color.White, 3);
-            g.DrawLine(pen, 10, 22, 10, 14);
-            g.DrawLine(pen, 16, 22, 16, 10);
-            g.DrawLine(pen, 22, 22, 22, 16);
-
-            var hIcon = bitmap.GetHicon();
-            using var tempIcon = Icon.FromHandle(hIcon);
-            var clonedIcon = (Icon)tempIcon.Clone();
-            DestroyIcon(hIcon);
-            return clonedIcon;
+            using var stream = typeof(TrayHost).Assembly.GetManifestResourceStream("costats.App.Resources.tray-icon.ico")
+                ?? throw new InvalidOperationException("程序中缺少托盘图标资源。");
+            return new Icon(stream);
         }
 
         private ContextMenu BuildContextMenu()
         {
             var menu = new ContextMenu();
 
-            var showItem = new MenuItem { Header = "Show Widget", FontWeight = FontWeights.SemiBold };
+            var showItem = new MenuItem { Header = "显示小组件", FontWeight = FontWeights.SemiBold };
             showItem.Click += (_, _) => ShowWidget();
 
-            var refreshItem = new MenuItem { Header = "Refresh Now" };
+            var refreshItem = new MenuItem { Header = "立即刷新" };
             refreshItem.Click += async (_, _) => await _pulseOrchestrator.RefreshAsync(showProgress: true);
 
-            var settingsItem = new MenuItem { Header = "Settings..." };
+            var settingsItem = new MenuItem { Header = "设置…" };
             settingsItem.Click += (_, _) => ShowSettings();
 
-            var exitItem = new MenuItem { Header = "Exit" };
+            var exitItem = new MenuItem { Header = "退出" };
             exitItem.Click += (_, _) => System.Windows.Application.Current.Shutdown();
 
             menu.Items.Add(showItem);

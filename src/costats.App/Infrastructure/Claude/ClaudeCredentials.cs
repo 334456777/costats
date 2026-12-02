@@ -120,7 +120,7 @@ public static class ClaudeConfigPaths
         }
         catch (JsonException)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.NotConfigured, "Claude credentials file is not valid JSON. Run `claude` to sign in again.");
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.NotConfigured, "Claude 凭据文件无法解析，请运行 claude 重新登录。");
         }
 
         using (document)
@@ -137,7 +137,7 @@ public static class ClaudeConfigPaths
                 {
                     throw new ClaudeFetchException(
                         ClaudeFetchErrorKind.NotConfigured,
-                        "Claude credentials only contain MCP server OAuth state (no Claude login). Run `claude` and sign in, or switch the usage source to CLI/Web.");
+                        "Claude 凭据文件里只有 MCP 服务器的登录信息，没有 Claude 账号登录。请运行 claude 登录，或把用量来源改为命令行或网页。");
                 }
 
                 return null;

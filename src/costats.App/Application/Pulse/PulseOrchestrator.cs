@@ -71,7 +71,10 @@ public sealed class PulseOrchestrator : IDisposable
         catch (Exception ex)
         {
             Log.Error(ex, "Claude refresh failed");
-            Publish(_state with { IsRefreshing = false });
+            // Keep the last reading on screen with the failure shown above it.
+            var error = $"刷新失败：{ErrorText.Describe(ex)}";
+            var reading = _state.Reading is { } last ? last with { Error = error } : new ProviderReading(null, null, error) { Error = error };
+            Publish(_state with { Reading = reading, IsRefreshing = false });
         }
         finally
         {

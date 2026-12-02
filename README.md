@@ -7,7 +7,7 @@ A lightweight Windows tray app that shows live Claude Code usage quotas, token c
 </p>
 
 ## What it shows
-- **Quotas:** 5-hour session and weekly windows, model-specific weekly limits (e.g. "Sonnet only", "Fable only"), and Daily Routines. Each shows its reset time and a pace tick where usage would be at an even rate.
+- **Quotas:** 5-hour session and weekly windows, model-specific weekly limits (e.g. "仅 Sonnet", "仅 Fable"), and Daily Routines. Each shows its reset time and a pace tick where usage would be at an even rate.
 - **Billing:** Extra usage spend vs. monthly cap (rolls over at 00:00 UTC on the 1st), prepaid credits, cloud-session credits, Limit Reset Credits ("Reset for free"), and plan renewal/expiry.
 - **Identity:** account email and plan, including Max 5x / 20x and Team seat tiers.
 - **Local cost:** today and 30-day tokens and API-price cost from transcripts, with top projects. Each request is priced on its own (long-context tiers and 1-hour cache writes included).
@@ -26,9 +26,10 @@ iwr -useb https://raw.githubusercontent.com/334456777/costats/master/scripts/ins
 The script downloads the latest release, installs per-user and creates a Start Menu shortcut. costats does not update itself.
 
 ## Usage
+- The interface, including error messages, is in Simplified Chinese.
 - Click the tray icon to open the widget. Scroll with the mouse wheel when the content is taller than the window.
 - Press `Ctrl+Alt+U` to toggle the widget (configurable).
-- Open Settings for the theme (System, Light or Dark), refresh interval, start at login, and the Claude options below.
+- Open 设置 (Settings) for the theme (跟随系统, 浅色 or 深色), refresh interval, start at login, and the Claude options below.
 
 ## Insights Card CLI
 Generate a shareable Claude Code Insights card from `report.html` ([full docs](tools/insights-cli/README.md)):
@@ -58,7 +59,7 @@ Settings are stored at `%LOCALAPPDATA%\costats\settings.json`:
 - `ClaudeUsageSource` (`Auto`, `OAuth`, `CLI`, `Web`), `ClaudeCliFallbackEnabled`, `ClaudeShowCredits`, `ClaudeShowResetCredits`, `ClaudeShowSubscriptionDates`, `ClaudeShowModelWindows`, `ClaudeStatusPageEnabled`, `ClaudeWorkspaceSpendEnabled`
 
 ## Data sources
-**Usage source** (Settings → Usage source): `Auto` tries Claude Code's OAuth login, then `claude /usage`, then the claude.ai cookie. `OAuth`, `CLI` and `Web` use only that source. If every live source fails, the last quota stays on screen, marked stale, for up to 24h.
+**Usage source** (设置 → 用量来源): `Auto` (自动) tries Claude Code's OAuth login, then `claude /usage`, then the claude.ai cookie. `OAuth`, `CLI` and `Web` use only that source. If every live source fails, the last quota stays on screen, marked stale, for up to 24h.
 - **OAuth:** reads `~/.claude/.credentials.json` (or `CLAUDE_CONFIG_DIR`). When the token expires, costats runs the Claude CLI so Claude Code refreshes its own login. costats never writes Claude Code's credential file.
 - **CLI:** runs `claude /usage` non-interactively in `%LOCALAPPDATA%\costats\costats-claude-probe` (hooks and MCP servers disabled) and deletes the transcript Claude Code writes for that folder. Set `CLAUDE_CLI_PATH` to override binary discovery.
 - **Web:** paste your claude.ai `sessionKey` cookie in Settings. It is stored in Windows Credential Manager, and rotated keys are saved automatically. Browser cookies are not imported automatically, because Chromium's app-bound encryption blocks other apps from reading them.

@@ -49,7 +49,7 @@ public class ClaudeUsageParserTests
         Assert.Equal(12.5, usage.Session!.UsedPercent);
         Assert.Equal(new DateTimeOffset(2026, 12, 1, 15, 0, 0, TimeSpan.Zero), usage.Session.ResetsAt);
         Assert.Equal(45, usage.Weekly!.UsedPercent);
-        Assert.Equal("Sonnet only", usage.ModelWeekly!.Title);
+        Assert.Equal("仅 Sonnet", usage.ModelWeekly!.Title);
         Assert.Equal(7, usage.ModelWeekly.Window.UsedPercent);
 
         // Scoped limits first (Fable; "All models" and boolean percentages are skipped), then routines.
@@ -58,14 +58,14 @@ public class ClaudeUsageParserTests
             fable =>
             {
                 Assert.Equal("claude-weekly-scoped-claude-fable-5", fable.Id);
-                Assert.Equal("Fable only", fable.Title);
+                Assert.Equal("仅 Fable", fable.Title);
                 Assert.Equal(0, fable.Window.UsedPercent);
             },
             sameNameNoId => Assert.Equal("claude-weekly-scoped-fable", sameNameNoId.Id),
             routines =>
             {
                 Assert.Equal("claude-routines", routines.Id);
-                Assert.Equal("Daily Routines", routines.Title);
+                Assert.Equal("每日例程", routines.Title);
                 Assert.Equal(3, routines.Window.UsedPercent);
             });
     }

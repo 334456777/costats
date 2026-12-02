@@ -105,7 +105,7 @@ public sealed class ClaudeCliRunner
     public async Task<ClaudeUsageSnapshot> FetchUsageAsync(CancellationToken cancellationToken)
     {
         var binary = ResolveBinary()
-            ?? throw new ClaudeFetchException(ClaudeFetchErrorKind.CliMissing, "Claude Code CLI not found. Install it or set CLAUDE_CLI_PATH.");
+            ?? throw new ClaudeFetchException(ClaudeFetchErrorKind.CliMissing, "未找到 Claude Code 命令行。请先安装，或设置环境变量 CLAUDE_CLI_PATH。");
 
         var probeDir = ProbeDirectory();
         var settingsPath = Path.Combine(probeDir, "probe-settings.json");
@@ -122,7 +122,7 @@ public sealed class ClaudeCliRunner
             var output = result.StdOut.Length > 0 ? result.StdOut : result.StdErr;
             if (string.IsNullOrWhiteSpace(output))
             {
-                throw new ClaudeFetchException(ClaudeFetchErrorKind.CliFailed, $"`claude /usage` produced no output (exit code {result.ExitCode}).");
+                throw new ClaudeFetchException(ClaudeFetchErrorKind.CliFailed, $"claude /usage 没有任何输出（退出码 {result.ExitCode}）。");
             }
 
             var snapshot = ClaudeCliUsageParser.Parse(output, DateTimeOffset.UtcNow);
@@ -227,7 +227,7 @@ public sealed class ClaudeCliRunner
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
             {
-                throw new ClaudeFetchException(ClaudeFetchErrorKind.CliMissing, $"Could not start Claude Code CLI: {ex.Message}", ex);
+                throw new ClaudeFetchException(ClaudeFetchErrorKind.CliMissing, "无法启动 Claude Code 命令行，请检查它是否安装完整。", ex);
             }
 
             process.StandardInput.Close();
@@ -245,7 +245,7 @@ public sealed class ClaudeCliRunner
             {
                 try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
                 cancellationToken.ThrowIfCancellationRequested();
-                throw new ClaudeFetchException(ClaudeFetchErrorKind.CliFailed, $"Claude CLI timed out after {timeout.TotalSeconds:0}s.");
+                throw new ClaudeFetchException(ClaudeFetchErrorKind.CliFailed, $"Claude 命令行 {timeout.TotalSeconds:0} 秒内没有完成，已中止。");
             }
         }
         finally

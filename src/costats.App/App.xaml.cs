@@ -2,6 +2,8 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Markup;
+using costats.Application;
 using costats.App.Services;
 using costats.App.ViewModels;
 using costats.Application.Pulse;
@@ -30,6 +32,7 @@ namespace costats.App
             ConfigureLogging();
             RegisterExceptionHandlers();
             HideFocusRectangles();
+            UseChineseText();
             Log.Information("costats starting (v{Version}, PID {Pid})", Assembly.GetExecutingAssembly().GetName().Version, Environment.ProcessId);
 
             _singleInstance = new SingleInstanceCoordinator("costats");
@@ -89,8 +92,8 @@ namespace costats.App
             {
                 Log.Fatal(ex, "Startup failed");
                 MessageBox.Show(
-                    $"Startup error: {ex.Message}\n\n{ex.StackTrace}",
-                    "costats Error",
+                    $"costats 启动失败：{ErrorText.Describe(ex)}\n\n日志位于 %LOCALAPPDATA%\\costats\\logs",
+                    "costats 出错",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
                 Shutdown(1);
@@ -129,6 +132,17 @@ namespace costats.App
                 new KeyboardFocusChangedEventHandler((sender, _) => ((FrameworkElement)sender).FocusVisualStyle = null));
             EventManager.RegisterClassHandler(typeof(FrameworkContentElement), Keyboard.PreviewGotKeyboardFocusEvent,
                 new KeyboardFocusChangedEventHandler((sender, _) => ((FrameworkContentElement)sender).FocusVisualStyle = null));
+        }
+
+        /// <summary>
+        /// Marks all text as Simplified Chinese, so WPF picks Chinese glyphs (not Japanese ones) for the
+        /// characters Segoe UI lacks, and formats numbers and dates for zh-CN.
+        /// </summary>
+        private static void UseChineseText()
+        {
+            FrameworkElement.LanguageProperty.OverrideMetadata(
+                typeof(FrameworkElement),
+                new FrameworkPropertyMetadata(XmlLanguage.GetLanguage("zh-CN")));
         }
 
         private static void ConfigureLogging()

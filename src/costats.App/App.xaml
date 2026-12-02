@@ -6,7 +6,10 @@
          merges through Application.ThemeMode, so every brush is a DynamicResource and follows
          light/dark switches at runtime. -->
     <Application.Resources>
-        <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+        <!-- Latin text in Segoe UI Variable, Chinese in Microsoft YaHei UI. The Fluent control styles
+             read ContentControlThemeFontFamily, so it gets the same pair. -->
+        <FontFamily x:Key="UiFont">Segoe UI Variable Text, Microsoft YaHei UI</FontFamily>
+        <FontFamily x:Key="ContentControlThemeFontFamily">Segoe UI Variable Text, Microsoft YaHei UI</FontFamily>
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
 

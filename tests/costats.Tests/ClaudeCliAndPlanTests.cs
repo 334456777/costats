@@ -36,7 +36,7 @@ public class ClaudeCliAndPlanTests
         Assert.Equal(new DateTimeOffset(2026, 12, 6, 18, 0, 0, TimeSpan.Zero), snapshot.Weekly.ResetsAt);
 
         var fable = Assert.Single(snapshot.ExtraWindows);
-        Assert.Equal("Fable only", fable.Title);
+        Assert.Equal("仅 Fable", fable.Title);
         Assert.Equal("claude-weekly-scoped-fable", fable.Id);
         Assert.Equal(0, fable.Window.UsedPercent);
         Assert.Null(snapshot.ModelWeekly);
@@ -52,7 +52,7 @@ public class ClaudeCliAndPlanTests
         Assert.Equal(7, snapshot.Session!.UsedPercent);
         Assert.Equal(new DateTimeOffset(2026, 12, 23, 7, 0, 0, TimeSpan.Zero), snapshot.Session.ResetsAt);
         Assert.Equal(21, snapshot.Weekly!.UsedPercent);
-        Assert.Equal("Sonnet only", snapshot.ModelWeekly!.Title);
+        Assert.Equal("仅 Sonnet", snapshot.ModelWeekly!.Title);
         Assert.Equal(0, snapshot.ModelWeekly.Window.UsedPercent);
     }
 
@@ -61,6 +61,10 @@ public class ClaudeCliAndPlanTests
     {
         var ex = Assert.Throws<ClaudeFetchException>(() => ClaudeCliUsageParser.Parse("Failed to load usage data: 401", DateTimeOffset.UtcNow));
         Assert.Equal(ClaudeFetchErrorKind.CliFailed, ex.Kind);
+        Assert.Equal("Claude 命令行无法加载用量数据。", ex.Message);
+
+        var expired = Assert.Throws<ClaudeFetchException>(() => ClaudeCliUsageParser.Parse("OAuth token has expired. Please run /login", DateTimeOffset.UtcNow));
+        Assert.Equal("Claude Code 登录已过期，请运行 claude 并执行 /login 重新登录。", expired.Message);
     }
 
     [Fact]
@@ -77,7 +81,7 @@ public class ClaudeCliAndPlanTests
         var snapshot = ClaudeCliUsageParser.Parse(
             "Current session: 10% used\nCurrent week (all models): 20% used\nPer-model breakdown unavailable",
             DateTimeOffset.UtcNow);
-        Assert.Equal("Per-model breakdown unavailable", snapshot.Notice);
+        Assert.Equal("暂无按模型细分的额度", snapshot.Notice);
     }
 
     [Theory]
@@ -125,7 +129,7 @@ public class ClaudeCliAndPlanTests
     public void InfersWebPlanAndTeamSeats()
     {
         Assert.Equal("Pro", ClaudePlan.FromWebAccount("default_claude_ai", "stripe_subscription", null));
-        Assert.Equal("Team Premium", ClaudePlan.FromWebAccount("default_claude_team", null, "team_tier_1"));
+        Assert.Equal("Team 高级版", ClaudePlan.FromWebAccount("default_claude_team", null, "team_tier_1"));
         Assert.Equal("Max 20x", ClaudePlan.FromWebAccount("default_claude_max_20x", null, null));
     }
 

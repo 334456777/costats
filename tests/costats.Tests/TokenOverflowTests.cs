@@ -48,6 +48,6 @@ public class TokenOverflowTests
     [Fact]
     public void FormatsBillionsOfTokens()
     {
-        Assert.Equal("63.3B", UsageFormatter.FormatTokenCount(63_300_000_000L));
+        Assert.Equal("633亿", UsageFormatter.FormatTokenCount(63_300_000_000L));
     }
 }

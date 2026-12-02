@@ -51,7 +51,7 @@
                     </Grid.RowDefinitions>
                     <Path Data="{StaticResource ClaudeIconPath}" Fill="#D97757" Width="24" Height="24" Stretch="Uniform"
                           VerticalAlignment="Center" Margin="0,0,12,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" Style="{StaticResource SubtitleText}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="Claude" Style="{StaticResource SubtitleText}" VerticalAlignment="Center" />
                     <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding StatusSummary}" Style="{StaticResource CaptionText}"
                                TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"
                                ToolTip="{Binding StatusSummary}" />
@@ -76,42 +76,11 @@
                     </DockPanel>
                 </Border>
 
-                <!-- Quotas -->
-                <Border Style="{StaticResource Card}">
+                <!-- Quotas: 5-hour session, weekly, model limits, Daily Routines, spend caps; then extra usage -->
+                <Border Style="{StaticResource Card}" Visibility="{Binding HasQuotas, Converter={StaticResource BoolToVisibilityConverter}}">
                     <StackPanel>
-                        <!-- 5-hour session -->
-                        <StackPanel Margin="0,0,0,16" Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="{Binding SessionUsageLabel}" Style="{StaticResource BodyText}" DockPanel.Dock="Right" />
-                                <TextBlock Text="Session" Style="{StaticResource BodyStrongText}" />
-                            </DockPanel>
-                            <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding SessionProgress, Mode=OneWay}"
-                                         local:PaceMarker.Position="{Binding SessionPaceProgress}"
-                                         local:PaceMarker.Tone="{Binding SessionPaceTone}" />
-                            <TextBlock Text="{Binding SessionResetText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0" />
-                            <TextBlock Text="{Binding SessionPaceText}" Style="{StaticResource CaptionText}"
-                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                       Visibility="{Binding SessionPaceText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
-                        </StackPanel>
-
-                        <!-- Weekly -->
-                        <StackPanel Visibility="{Binding HasWeek, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <DockPanel Margin="0,0,0,8">
-                                <TextBlock Text="{Binding WeekUsageLabel}" Style="{StaticResource BodyText}" DockPanel.Dock="Right" />
-                                <TextBlock Text="Weekly" Style="{StaticResource BodyStrongText}" />
-                            </DockPanel>
-                            <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding WeekProgress, Mode=OneWay}"
-                                         local:PaceMarker.Position="{Binding WeekPaceProgress}"
-                                         local:PaceMarker.Tone="{Binding WeekPaceTone}" />
-                            <TextBlock Text="{Binding WeekResetText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0" />
-                            <TextBlock Text="{Binding WeekPaceText}" Style="{StaticResource CaptionText}"
-                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                       Visibility="{Binding WeekPaceText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
-                        </StackPanel>
-
-                        <!-- Model-scoped weekly limits, Daily Routines, monthly spend cap -->
-                        <ItemsControl ItemsSource="{Binding ExtraLanes}"
-                                      Visibility="{Binding HasExtraLanes, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <!-- Each meter has a 16px top gap; the negative margin removes it above the first -->
+                        <ItemsControl ItemsSource="{Binding Lanes}" Margin="0,-16,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <StackPanel Margin="0,16,0,0">
@@ -122,7 +91,8 @@
                                         <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding Progress, Mode=OneWay}"
                                                      local:PaceMarker.Position="{Binding PaceProgress, Mode=OneWay}"
                                                      local:PaceMarker.Tone="{Binding PaceTone, Mode=OneWay}" />
-                                        <TextBlock Text="{Binding ResetText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0" />
+                                        <TextBlock Text="{Binding ResetText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
+                                                   Visibility="{Binding ResetText, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
                                         <TextBlock Text="{Binding PaceText}" Style="{StaticResource CaptionText}"
                                                    Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                                    Visibility="{Binding HasPace, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -133,10 +103,12 @@
 
                         <!-- Extra usage (monthly overage spend) or prepaid balance -->
                         <StackPanel Visibility="{Binding HasExtraUsage, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <Border Style="{StaticResource CardDivider}" Margin="-16,16,-16,12" />
+                            <Border Style="{StaticResource CardDivider}" Margin="-16,16,-16,12"
+                                    Visibility="{Binding HasLanes, Converter={StaticResource BoolToVisibilityConverter}}" />
                             <TextBlock Text="{Binding ExtraUsageLabel}" Style="{StaticResource BodyText}" TextWrapping="Wrap" />
                             <ProgressBar Style="{StaticResource UsageProgressBar}" Value="{Binding ExtraUsageProgress, Mode=OneWay}"
-                                         Height="4" Margin="0,8,0,0" />
+                                         Height="4" Margin="0,8,0,0"
+                                         Visibility="{Binding HasExtraUsageBar, Converter={StaticResource BoolToVisibilityConverter}}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -153,11 +125,11 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock Text="Today" Style="{StaticResource BodyText}" />
+                        <TextBlock Text="今天" Style="{StaticResource BodyText}" />
                         <TextBlock Grid.Column="1" Text="{Binding TodayCostText}" Style="{StaticResource BodyStrongText}" HorizontalAlignment="Right" />
                         <TextBlock Grid.Column="2" Text="{Binding TodayTokensText}" Style="{StaticResource CaptionText}"
                                    VerticalAlignment="Center" MinWidth="56" TextAlignment="Right" />
-                        <TextBlock Grid.Row="1" Text="Last 30 days" Style="{StaticResource BodyText}" Margin="0,8,0,0" />
+                        <TextBlock Grid.Row="1" Text="近 30 天" Style="{StaticResource BodyText}" Margin="0,8,0,0" />
                         <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MonthCostText}" Style="{StaticResource BodyStrongText}"
                                    HorizontalAlignment="Right" Margin="0,8,0,0" />
                         <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding MonthTokensText}" Style="{StaticResource CaptionText}"
@@ -207,7 +179,7 @@
                                     <Style TargetType="Hyperlink" BasedOn="{StaticResource {x:Type Hyperlink}}">
                                         <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ServiceStatusTone}" Value="Critical">
+                                            <DataTrigger Binding="{Binding IsServiceCritical}" Value="True">
                                                 <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
@@ -216,7 +188,7 @@
                                 <Run Text="{Binding ServiceStatusText, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" />
                             </Hyperlink>
                         </TextBlock>
-                        <TextBlock Text="Claude status" Style="{StaticResource BodyText}" />
+                        <TextBlock Text="Claude 服务状态" Style="{StaticResource BodyText}" />
                     </DockPanel>
                 </Border>
 
@@ -225,8 +197,8 @@
 
         <!-- Footer: usage page link, refresh (spins while refreshing) and settings -->
         <DockPanel Grid.Row="1" Margin="4,8,0,0">
-            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE713;" ToolTip="Settings" Click="OnSettingsClick" />
-            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="Refresh now" Margin="0,0,4,0"
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE713;" ToolTip="设置" Click="OnSettingsClick" />
+            <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" ToolTip="立即刷新" Margin="0,0,4,0"
                     Command="{Binding RefreshCommand}">
                 <TextBlock Text="&#xE72C;" RenderTransformOrigin="0.5,0.5">
                     <TextBlock.RenderTransform>
@@ -254,7 +226,7 @@
                 </TextBlock>
             </Button>
             <TextBlock VerticalAlignment="Center" FontSize="12">
-                <Hyperlink NavigateUri="https://claude.ai/settings/usage" RequestNavigate="OnUsageLinkNavigate">View Claude usage</Hyperlink>
+                <Hyperlink NavigateUri="https://claude.ai/settings/usage" RequestNavigate="OnUsageLinkNavigate">查看 Claude 用量</Hyperlink>
             </TextBlock>
         </DockPanel>
     </Grid>

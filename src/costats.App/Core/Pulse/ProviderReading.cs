@@ -1,12 +1,9 @@
 namespace costats.Core.Pulse;
 
-public sealed record ProviderReading(
-    UsagePulse? Usage,
-    IdentityCard? Identity,
-    string? StatusSummary,
-    DateTimeOffset CapturedAt,
-    ReadingConfidence Confidence,
-    ReadingSource Source)
+/// <summary>One Claude refresh: the usage shown in the widget plus the header line.</summary>
+/// <param name="Usage">Null when no source returned anything (the header then shows the error).</param>
+/// <param name="Plan">Plan chip text, e.g. "Max 20x"; null when unknown.</param>
+public sealed record ProviderReading(UsagePulse? Usage, string? Plan, string StatusSummary)
 {
     /// <summary>Vendor status-page health, when known.</summary>
     public ServiceHealth? Health { get; init; }

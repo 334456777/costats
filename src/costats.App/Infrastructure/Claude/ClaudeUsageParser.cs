@@ -50,7 +50,7 @@ public static class ClaudeUsageParser
     {
         if (root.ValueKind != JsonValueKind.Object)
         {
-            throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "Claude usage response was not a JSON object.");
+            throw new ClaudeFetchException(ClaudeFetchErrorKind.InvalidResponse, "Claude 返回的用量数据格式不正确。");
         }
 
         var session = Window(root, "five_hour");
@@ -59,11 +59,11 @@ public static class ClaudeUsageParser
         ClaudeNamedWindow? modelWeekly = null;
         if (Window(root, "seven_day_sonnet") is { } sonnet)
         {
-            modelWeekly = new ClaudeNamedWindow("claude-weekly-sonnet", "Sonnet only", sonnet);
+            modelWeekly = new ClaudeNamedWindow("claude-weekly-sonnet", "仅 Sonnet", sonnet);
         }
         else if (Window(root, "seven_day_opus") is { } opus)
         {
-            modelWeekly = new ClaudeNamedWindow("claude-weekly-opus", "Opus only", opus);
+            modelWeekly = new ClaudeNamedWindow("claude-weekly-opus", "仅 Opus", opus);
         }
 
         var extraWindows = new List<ClaudeNamedWindow>();
@@ -74,7 +74,7 @@ public static class ClaudeUsageParser
             {
                 if (Window(block) is { } routines)
                 {
-                    extraWindows.Add(new ClaudeNamedWindow("claude-routines", "Daily Routines", routines));
+                    extraWindows.Add(new ClaudeNamedWindow("claude-routines", "每日例程", routines));
                 }
 
                 break;
@@ -220,7 +220,7 @@ public static class ClaudeUsageParser
             if (!seen.Add(id)) continue;
 
             DateTimeOffset? resetsAt = TryParseIso(String(entry, "resets_at"), out var reset) ? reset : null;
-            result.Add(new ClaudeNamedWindow(id, $"{name} only", new ClaudeRateWindow(percent, resetsAt)));
+            result.Add(new ClaudeNamedWindow(id, $"仅 {name}", new ClaudeRateWindow(percent, resetsAt)));
         }
 
         return result;
