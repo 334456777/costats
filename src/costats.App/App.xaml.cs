@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Input;
 using costats.App.Services;
 using costats.App.ViewModels;
 using costats.Application.Pulse;
@@ -28,6 +29,7 @@ namespace costats.App
 
             ConfigureLogging();
             RegisterExceptionHandlers();
+            HideFocusRectangles();
             Log.Information("costats starting (v{Version}, PID {Pid})", Assembly.GetExecutingAssembly().GetName().Version, Environment.ProcessId);
 
             _singleInstance = new SingleInstanceCoordinator("costats");
@@ -114,6 +116,19 @@ namespace costats.App
             _hotkey = new HotkeyService(settings.Hotkey, _tray.ToggleWidget);
             _orchestrator.Start();
             return _tray;
+        }
+
+        /// <summary>
+        /// costats is used with the mouse only. Clearing <c>FocusVisualStyle</c> just before any element
+        /// takes keyboard focus stops WPF from drawing focus rectangles anywhere, including inside the
+        /// Fluent control styles and the ComboBox drop-downs, which set their own focus visuals.
+        /// </summary>
+        private static void HideFocusRectangles()
+        {
+            EventManager.RegisterClassHandler(typeof(FrameworkElement), Keyboard.PreviewGotKeyboardFocusEvent,
+                new KeyboardFocusChangedEventHandler((sender, _) => ((FrameworkElement)sender).FocusVisualStyle = null));
+            EventManager.RegisterClassHandler(typeof(FrameworkContentElement), Keyboard.PreviewGotKeyboardFocusEvent,
+                new KeyboardFocusChangedEventHandler((sender, _) => ((FrameworkContentElement)sender).FocusVisualStyle = null));
         }
 
         private static void ConfigureLogging()
