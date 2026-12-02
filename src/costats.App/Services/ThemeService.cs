@@ -16,7 +16,7 @@ public sealed class ThemeService : IDisposable
     public static IReadOnlyList<string> Choices { get; } = ["System", "Light", "Dark"];
 
     private readonly GlassBackdropService _backdrop;
-    private readonly List<(Window Window, BackdropKind Kind)> _windows = [];
+    private readonly List<Window> _windows = [];
     private string _choice;
 
     public ThemeService(AppSettings settings, GlassBackdropService backdrop)
@@ -43,13 +43,13 @@ public sealed class ThemeService : IDisposable
     }
 
     /// <summary>
-    /// Gives a borderless window the DWM backdrop. Its background must be transparent for the backdrop to show;
+    /// Gives a borderless window the Mica backdrop. Its background must be transparent for the backdrop to show;
     /// where DWM has no backdrop (before Windows 11 22H2) the window gets the theme's solid background instead.
     /// </summary>
-    public void Attach(Window window, BackdropKind kind)
+    public void Attach(Window window)
     {
-        _windows.Add((window, kind));
-        window.SourceInitialized += (_, _) => ApplyBackdrop(window, kind);
+        _windows.Add(window);
+        window.SourceInitialized += (_, _) => ApplyBackdrop(window);
     }
 
     public void Dispose() => SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
@@ -68,13 +68,13 @@ public sealed class ThemeService : IDisposable
 
     private void RefreshWindows()
     {
-        foreach (var (window, kind) in _windows)
+        foreach (var window in _windows)
         {
-            ApplyBackdrop(window, kind);
+            ApplyBackdrop(window);
         }
     }
 
-    private void ApplyBackdrop(Window window, BackdropKind kind)
+    private void ApplyBackdrop(Window window)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd == IntPtr.Zero)
@@ -95,7 +95,7 @@ public sealed class ThemeService : IDisposable
             window.SetResourceReference(Window.BackgroundProperty,"SolidBackgroundFillColorBaseBrush");
         }
 
-        _backdrop.ApplyBackdrop(hwnd, kind, IsDark);
+        _backdrop.ApplyBackdrop(hwnd, IsDark);
     }
 
     private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)

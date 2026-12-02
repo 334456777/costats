@@ -4,7 +4,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using costats.App.Services;
 using costats.App.ViewModels;
-using costats.Infrastructure.Windows;
 
 namespace costats.App
 {
@@ -14,7 +13,7 @@ namespace costats.App
         {
             InitializeComponent();
             DataContext = viewModel;
-            theme.Attach(this, BackdropKind.Mica);
+            theme.Attach(this);
             MouseLeftButtonDown += OnMouseLeftButtonDown;
         }
 

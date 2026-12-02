@@ -18,7 +18,7 @@
 
     <!-- Mouse-only: Tab and arrow keys do not move focus (App.xaml.cs also hides every focus rectangle). -->
 
-    <!-- Borderless window whose client area is DWM glass, so the Acrylic backdrop shows through -->
+    <!-- Borderless window whose client area is DWM glass, so the Mica backdrop shows through -->
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>

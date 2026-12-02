@@ -2,23 +2,17 @@ using System.Runtime.InteropServices;
 
 namespace costats.Infrastructure.Windows;
 
-/// <summary>Window material behind a borderless window.</summary>
-public enum BackdropKind
-{
-    /// <summary>Mica, for long-lived windows such as Settings.</summary>
-    Mica,
-
-    /// <summary>Acrylic, for transient flyouts such as the tray widget.</summary>
-    Acrylic
-}
-
-/// <summary>DWM rounded corners, backdrop material and light or dark tint for borderless windows.</summary>
+/// <summary>
+/// DWM rounded corners, the Mica backdrop and its light or dark tint for borderless windows.
+/// Both windows use Mica: Acrylic lets a bright wallpaper through, so in dark mode the widget came out
+/// more than twice as bright as Settings.
+/// </summary>
 public sealed class GlassBackdropService
 {
-    /// <summary>True on Windows 11 22H2 and later, where DWM draws Mica and Acrylic.</summary>
+    /// <summary>True on Windows 11 22H2 and later, where DWM draws Mica.</summary>
     public bool IsSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
 
-    public void ApplyBackdrop(IntPtr hwnd, BackdropKind kind, bool dark)
+    public void ApplyBackdrop(IntPtr hwnd, bool dark)
     {
         if (hwnd == IntPtr.Zero || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
@@ -34,7 +28,7 @@ public sealed class GlassBackdropService
 
         if (IsSupported)
         {
-            int backdropType = kind == BackdropKind.Acrylic ? DWMSBT_TRANSIENTWINDOW : DWMSBT_MAINWINDOW;
+            int backdropType = DWMSBT_MAINWINDOW;
             DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, ref backdropType, sizeof(int));
         }
     }
@@ -43,8 +37,7 @@ public sealed class GlassBackdropService
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
     private const int DWMWCP_ROUND = 2;
-    private const int DWMSBT_MAINWINDOW = 2;      // Mica
-    private const int DWMSBT_TRANSIENTWINDOW = 3; // Acrylic
+    private const int DWMSBT_MAINWINDOW = 2; // Mica
 
     [DllImport("dwmapi.dll", PreserveSig = true)]
     private static extern int DwmSetWindowAttribute(
