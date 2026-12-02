@@ -1,9 +1,7 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Threading;
 using System.Windows.Navigation;
 using costats.App.ViewModels;
 using costats.Application.Shell;
@@ -25,8 +23,6 @@ namespace costats.App
             MouseLeftButtonDown += OnMouseLeftButtonDown;
             Deactivated += OnDeactivated;
 
-            // Subscribe to ViewModel property changes for dynamic height
-            viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
 
         private void OnSourceInitialized(object? sender, EventArgs e)
@@ -55,40 +51,6 @@ namespace costats.App
         {
             // Hide window when it loses focus (like a popup)
             Hide();
-        }
-
-        private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName is nameof(PulseViewModel.SelectedTabIndex))
-            {
-                UpdateWindowHeight();
-            }
-        }
-
-        private void UpdateWindowHeight()
-        {
-            // Defer to Loaded priority so the height change renders in the same frame
-            // as the tab content swap, avoiding a visible flash.
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-            {
-                var vm = DataContext as PulseViewModel;
-                if (vm is null) return;
-
-                // The Claude tab carries extra meters and detail rows; its content scrolls beyond this.
-                var targetHeight = vm.SelectedTabIndex == 1 ? 700.0 : 580.0;
-                if (Math.Abs(Height - targetHeight) > 1.0)
-                {
-                    // Keep the edge nearest the taskbar fixed so growing never pushes the widget off-screen.
-                    var workArea = SystemParameters.WorkArea;
-                    var anchoredToBottom = Top + Height / 2 > workArea.Top + workArea.Height / 2;
-                    var bottom = Top + Height;
-                    Height = targetHeight;
-                    if (anchoredToBottom)
-                    {
-                        Top = Math.Max(workArea.Top, bottom - targetHeight);
-                    }
-                }
-            });
         }
 
         private void OnQuitClick(object sender, RoutedEventArgs e)

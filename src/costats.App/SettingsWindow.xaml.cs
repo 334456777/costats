@@ -56,13 +56,5 @@ namespace costats.App
             }
         }
 
-        private async void OnSaveCopilotTokenClick(object sender, RoutedEventArgs e)
-        {
-            if (DataContext is SettingsViewModel viewModel)
-            {
-                var token = CopilotTokenBox.Password;
-                await viewModel.SaveCopilotTokenAsync(token);
-            }
-        }
     }
 }

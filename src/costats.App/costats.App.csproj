@@ -11,13 +11,13 @@
 
     <!-- App metadata -->
     <Product>costats</Product>
-    <Description>Usage statistics for Claude and Codex AI coding assistants</Description>
+    <Description>Claude Code usage quotas, tokens and spend in the Windows tray</Description>
     <Company>fmdz</Company>
     <Authors>fmdz</Authors>
     <Copyright>Copyright (c) 2026 fmdz</Copyright>
-    <RepositoryUrl>https://github.com/fmdz387/costats</RepositoryUrl>
+    <RepositoryUrl>https://github.com/334456777/costats</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageProjectUrl>https://github.com/fmdz387/costats</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/334456777/costats</PackageProjectUrl>
 
     <!-- Publishing configuration -->
     <PublishSingleFile>true</PublishSingleFile>
@@ -62,7 +62,6 @@
   <ItemGroup>
     <Content Include="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Services\Updates\apply-update.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="apply-update.ps1" />
   </ItemGroup>
 
   <ItemGroup>

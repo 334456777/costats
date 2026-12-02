@@ -112,22 +112,12 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
     [ObservableProperty]
     private bool hasError;
 
-    // Legacy properties for compatibility
-    [ObservableProperty]
-    private string sessionText = "--";
-
-    [ObservableProperty]
-    private string weekText = "--";
-
-    [ObservableProperty]
-    private string creditsText = "--";
-
     public static ProviderPulseViewModel FromReading(ProviderReading reading, string providerId, string displayNameFallback)
     {
         var vm = new ProviderPulseViewModel
         {
-            // The source's id, not the display name: view triggers key off "claude"/"codex"/"copilot"
-            // even when a reading carries no usage (e.g. every Claude source failed).
+            // The source's id, not the display name, even when a reading carries no usage
+            // (e.g. every Claude source failed).
             ProviderId = reading.Usage?.ProviderId ?? providerId,
             DisplayName = displayNameFallback,
             StatusSummary = FormatStatusSummary(reading),
@@ -139,11 +129,6 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
         PopulateExtraUsage(vm, reading);
         PopulateCostData(vm, reading);
         PopulateExtras(vm, reading);
-
-        // Legacy fields
-        vm.SessionText = FormatUsageRatio(reading.Usage?.SessionUsed, reading.Usage?.SessionLimit);
-        vm.WeekText = FormatUsageRatio(reading.Usage?.WeekUsed, reading.Usage?.WeekLimit);
-        vm.CreditsText = reading.Usage?.SpendingBucket?.Available.ToString("0.##") ?? "--";
 
         return vm;
     }
@@ -235,14 +220,14 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
         switch (bucket.Kind)
         {
             case BucketKind.OverageSpend:
-                // Claude-style: show spent / ceiling, plus the monthly rollover when known
+                // Extra usage: spent / monthly cap, plus the monthly rollover
                 var resets = bucket.CycleEndsAt is { } cycleEnd ? $" · resets {UsageFormatter.ResetCountdown(cycleEnd)}" : string.Empty;
                 vm.ExtraUsageLabel = $"Extra usage: {bucket.CurrencySymbol}{bucket.Consumed:F2} / {bucket.CurrencySymbol}{bucket.Ceiling:F2}{resets}";
                 vm.ExtraUsageProgress = bucket.FillRatio;
                 break;
 
             case BucketKind.PrepaidBalance:
-                // Codex-style: show remaining balance
+                // Prepaid credits: remaining balance
                 vm.ExtraUsageLabel = $"Balance: {bucket.CurrencySymbol}{bucket.Available:F2} remaining";
                 vm.ExtraUsageProgress = 0; // No progress bar for prepaid
                 break;
@@ -323,21 +308,6 @@ public sealed partial class ProviderPulseViewModel : ObservableObject
         }
 
         return $"{(int)Math.Round(usedPercent)}% used";
-    }
-
-    private static string FormatUsageRatio(long? used, long? limit)
-    {
-        if (used is null && limit is null)
-        {
-            return "--";
-        }
-
-        if (limit is null)
-        {
-            return used?.ToString() ?? "--";
-        }
-
-        return $"{used ?? 0}/{limit.Value}";
     }
 
     private static string FormatStatusSummary(ProviderReading reading)
