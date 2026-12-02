@@ -221,6 +221,7 @@ namespace costats.App
 
                     services.AddSingleton<ICredentialVault, CredentialVault>();
                     services.AddSingleton<IGlassBackdropService, GlassBackdropService>();
+                    services.AddSingleton<ThemeService>();
 
                     services.AddSingleton<PulseViewModel>();
                     services.AddSingleton<SettingsViewModel>();

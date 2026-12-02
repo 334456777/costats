@@ -89,7 +89,7 @@ public sealed class ClaudeCliRunner
 
         try
         {
-            var result = await RunAsync(binary, ["--version"], configDir: null, StatusTimeout, cancellationToken).ConfigureAwait(false);
+            var result = await RunAsync(binary, ["--version"], StatusTimeout, cancellationToken).ConfigureAwait(false);
             var version = result.StdOut.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
             _cachedVersion = string.IsNullOrEmpty(version) ? null : version;
             _versionCheckedAt = DateTimeOffset.UtcNow;
@@ -102,7 +102,7 @@ public sealed class ClaudeCliRunner
     }
 
     /// <summary>Runs <c>claude /usage</c> and parses the panel.</summary>
-    public async Task<ClaudeUsageSnapshot> FetchUsageAsync(string? configDir, CancellationToken cancellationToken)
+    public async Task<ClaudeUsageSnapshot> FetchUsageAsync(CancellationToken cancellationToken)
     {
         var binary = ResolveBinary()
             ?? throw new ClaudeFetchException(ClaudeFetchErrorKind.CliMissing, "Claude Code CLI not found. Install it or set CLAUDE_CLI_PATH.");
@@ -116,7 +116,6 @@ public sealed class ClaudeCliRunner
             var result = await RunAsync(
                 binary,
                 ["--strict-mcp-config", "--settings", settingsPath, "/usage"],
-                configDir,
                 UsageTimeout,
                 cancellationToken).ConfigureAwait(false);
 
@@ -127,21 +126,21 @@ public sealed class ClaudeCliRunner
             }
 
             var snapshot = ClaudeCliUsageParser.Parse(output, DateTimeOffset.UtcNow);
-            var identity = await FetchIdentityAsync(binary, configDir, cancellationToken).ConfigureAwait(false);
+            var identity = await FetchIdentityAsync(binary, cancellationToken).ConfigureAwait(false);
             return snapshot with { Email = identity.Email, Organization = identity.Organization, Plan = identity.Plan };
         }
         finally
         {
-            CleanupProbeTranscripts(configDir, probeDir);
+            CleanupProbeTranscripts(probeDir);
         }
     }
 
     private async Task<(string? Email, string? Organization, string? Plan)> FetchIdentityAsync(
-        string binary, string? configDir, CancellationToken cancellationToken)
+        string binary, CancellationToken cancellationToken)
     {
         try
         {
-            var result = await RunAsync(binary, ["auth", "status", "--json"], configDir, StatusTimeout, cancellationToken)
+            var result = await RunAsync(binary, ["auth", "status", "--json"], StatusTimeout, cancellationToken)
                 .ConfigureAwait(false);
             return ClaudeCliUsageParser.ParseAuthStatus(result.StdOut);
         }
@@ -156,7 +155,7 @@ public sealed class ClaudeCliRunner
     /// so background polling never clutters project history (or the local cost scan).
     /// Only the exact probe slug is ever deleted.
     /// </summary>
-    public static void CleanupProbeTranscripts(string? configDir, string probeDir)
+    public static void CleanupProbeTranscripts(string probeDir)
     {
         var slug = ProjectSlug(Path.GetFullPath(probeDir));
         if (!slug.EndsWith(ProbeFolderName, StringComparison.OrdinalIgnoreCase))
@@ -164,7 +163,7 @@ public sealed class ClaudeCliRunner
             return;
         }
 
-        var projects = Path.Combine(ClaudeConfigPaths.ResolveConfigDir(configDir), "projects");
+        var projects = Path.Combine(ClaudeConfigPaths.ResolveConfigDir(), "projects");
         try
         {
             if (!Directory.Exists(projects)) return;
@@ -190,7 +189,6 @@ public sealed class ClaudeCliRunner
     private static async Task<RunResult> RunAsync(
         string binary,
         IReadOnlyList<string> arguments,
-        string? configDir,
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
@@ -220,11 +218,6 @@ public sealed class ClaudeCliRunner
             {
                 startInfo.FileName = binary;
                 foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
-            }
-
-            if (!string.IsNullOrWhiteSpace(configDir))
-            {
-                startInfo.Environment["CLAUDE_CONFIG_DIR"] = configDir;
             }
 
             using var process = new Process { StartInfo = startInfo };

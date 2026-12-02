@@ -3,15 +3,15 @@ namespace costats.Core.Pulse;
 /// <summary>
 /// Tracks token consumption across different categories.
 /// All counters are 64-bit and combine with saturating arithmetic: a month of
-/// heavy Claude Code use easily produces billions of cache-read tokens, which
-/// overflowed the previous 32-bit counters into negative totals.
+/// heavy Claude Code use easily produces billions of cache-read tokens, more than
+/// a 32-bit counter can hold.
 /// </summary>
 public sealed record TokenLedger
 {
     public required long StandardInput { get; init; }
     public required long CachedInput { get; init; }
     public required long GeneratedOutput { get; init; }
-    public long CacheWriteInput { get; init; } // Claude-specific
+    public long CacheWriteInput { get; init; }
 
     public long TotalConsumed => SaturatingMath.Add(StandardInput, CachedInput, GeneratedOutput, CacheWriteInput);
     public long NetInput => SaturatingMath.Add(StandardInput, CacheWriteInput); // Excludes cache reads

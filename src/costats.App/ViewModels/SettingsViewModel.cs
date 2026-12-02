@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
+using costats.App.Services;
 using costats.Application.Pulse;
 using costats.Application.Security;
 using costats.Application.Settings;
@@ -14,6 +15,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly AppSettings _settings;
     private readonly IPulseOrchestrator _pulseOrchestrator;
     private readonly ICredentialVault _credentialVault;
+    private readonly ThemeService _theme;
     private const string StartupRegistryKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "costats";
 
@@ -21,13 +23,16 @@ public sealed partial class SettingsViewModel : ObservableObject
         ISettingsStore settingsStore,
         AppSettings settings,
         IPulseOrchestrator pulseOrchestrator,
-        ICredentialVault credentialVault)
+        ICredentialVault credentialVault,
+        ThemeService theme)
     {
         _settingsStore = settingsStore;
         _settings = settings;
         _pulseOrchestrator = pulseOrchestrator;
         _credentialVault = credentialVault;
+        _theme = theme;
 
+        selectedTheme = Themes.FirstOrDefault(t => t.Equals(settings.Theme, StringComparison.OrdinalIgnoreCase)) ?? "System";
         refreshMinutes = settings.RefreshMinutes;
         startAtLogin = GetStartupRegistryValue();
 
@@ -43,6 +48,18 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     public static IReadOnlyList<string> ClaudeUsageSources { get; } = ["Auto", "OAuth", "CLI", "Web"];
+
+    public static IReadOnlyList<string> Themes => ThemeService.Choices;
+
+    [ObservableProperty]
+    private string selectedTheme;
+
+    partial void OnSelectedThemeChanged(string value)
+    {
+        _settings.Theme = value;
+        _theme.Apply(value);
+        _ = SaveSettingsAsync();
+    }
 
     [ObservableProperty]
     private string claudeUsageSource;

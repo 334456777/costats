@@ -3,240 +3,160 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:costats.App"
         Title="Settings"
-        Width="360"
+        Width="420"
         SizeToContent="Height"
         MaxHeight="760"
         WindowStyle="None"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="True"
-        AllowsTransparency="True"
         Background="Transparent"
-        WindowStartupLocation="CenterScreen">
+        FontFamily="{StaticResource UiFont}"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
+    <!-- Borderless window whose client area is DWM glass, so the Mica backdrop shows through -->
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0"
-                      ResizeBorderThickness="0"
-                      CornerRadius="16"
-                      GlassFrameThickness="-1"
-                      UseAeroCaptionButtons="False" />
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <!-- Light color palette with WCAG AA contrast -->
-        <Color x:Key="BgColor">#F5F3FA</Color>
-        <Color x:Key="TextPrimary">#1E1B2E</Color>
-        <Color x:Key="TextSecondary">#3D3A52</Color>
-        <Color x:Key="TextMuted">#5C5975</Color>
-        <Color x:Key="TextFaint">#6E6B86</Color>
-        <Color x:Key="DividerColor">#D5D2E4</Color>
-        <Color x:Key="AccentColor">#6366F1</Color>
-
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimary}" />
-        <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondary}" />
-        <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMuted}" />
-        <SolidColorBrush x:Key="TextFaintBrush" Color="{StaticResource TextFaint}" />
-        <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource DividerColor}" />
-        <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
-
-        <!-- ComboBox Style -->
-        <Style x:Key="SettingsComboBox" TargetType="ComboBox">
-            <Setter Property="Background" Value="#FFFFFF" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Cursor" Value="Hand" />
+        <!-- A setting: label on the left, its control on the right -->
+        <Style x:Key="RowLabel" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-
-        <!-- CheckBox Style -->
-        <Style x:Key="SettingsCheckBox" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border x:Name="CheckBorder" Width="20" Height="20" CornerRadius="4"
-                                    Background="#FFFFFF" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1"
-                                    VerticalAlignment="Center">
-                                <Path x:Name="CheckMark" Data="M3,7 L7,11 L13,3" Stroke="White" StrokeThickness="2"
-                                      Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                      Width="12" Height="10" Stretch="Uniform" />
-                            </Border>
-                            <ContentPresenter Margin="10,0,0,0" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="CheckBorder" Property="Background" Value="{StaticResource AccentBrush}" />
-                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="CheckBorder" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <Style x:Key="RowComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Width" Value="140" />
+            <Setter Property="DockPanel.Dock" Value="Right" />
         </Style>
-
-        <!-- Button Style -->
-        <Style x:Key="SettingsButton" TargetType="Button">
-            <Setter Property="Background" Value="#0A000000" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="16,8" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="border" Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#14000000" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="border" Property="Background" Value="#1E000000" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <!-- Status line under a credential field (saved, cleared, invalid) -->
+        <Style x:Key="StatusText" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+            <Setter Property="Margin" Value="0,6,0,0" />
         </Style>
     </Window.Resources>
 
-    <Border CornerRadius="16" BorderBrush="#30A0A0C0" BorderThickness="1"
-            Background="#F5F3FA">
-        <Grid Margin="20">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-            <!-- Header -->
-            <DockPanel Grid.Row="0" Margin="0,0,0,16">
-                <TextBlock Text="Settings" FontSize="18" FontWeight="SemiBold"
-                           Foreground="{StaticResource TextPrimaryBrush}" DockPanel.Dock="Left" />
-                <Button Content="X" Click="OnCloseClick" DockPanel.Dock="Right"
-                        HorizontalAlignment="Right" Width="28" Height="28" Padding="0"
-                        Style="{StaticResource SettingsButton}" FontWeight="SemiBold" />
-            </DockPanel>
+        <!-- Title bar -->
+        <DockPanel Margin="16,0,0,0" Height="40">
+            <Button DockPanel.Dock="Right" Content="&#xE8BB;" ToolTip="Close" Click="OnCloseClick"
+                    Width="46" Height="40" FontSize="10">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Root" Background="Transparent">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Root" Property="Background" Value="#C42B1C" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="Root" Property="Background" Value="#C83C30" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Button.Style>
+            </Button>
+            <TextBlock Text="Settings" FontSize="12" VerticalAlignment="Center" />
+        </DockPanel>
 
-            <!-- Divider -->
-            <Border Grid.Row="1" Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,16" />
+        <!-- Content scrolls with the mouse wheel when taller than MaxHeight; the scrollbar stays hidden -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="16,0,16,16">
 
-            <!-- Settings content scrolls with the mouse wheel when taller than MaxHeight; the scrollbar stays hidden -->
-            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel>
+                <TextBlock Text="General" Style="{StaticResource SectionHeaderText}" Margin="4,4,0,8" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <DockPanel>
+                            <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" Style="{StaticResource RowComboBox}" />
+                            <TextBlock Text="Theme" Style="{StaticResource RowLabel}" />
+                        </DockPanel>
+                        <Border Style="{StaticResource CardDivider}" />
+                        <DockPanel>
+                            <ComboBox ItemsSource="{Binding RefreshOptions}" SelectedItem="{Binding SelectedRefreshOption}" Style="{StaticResource RowComboBox}" />
+                            <TextBlock Text="Refresh interval" Style="{StaticResource RowLabel}" />
+                        </DockPanel>
+                        <Border Style="{StaticResource CardDivider}" />
+                        <CheckBox Content="Start at login" IsChecked="{Binding StartAtLogin}" Style="{StaticResource ToggleSwitch}" />
+                    </StackPanel>
+                </Border>
 
-                <!-- System Section -->
-                <TextBlock Text="SYSTEM" FontSize="10" FontWeight="SemiBold"
-                           Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,12" />
+                <TextBlock Text="Usage source" Style="{StaticResource SectionHeaderText}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <!-- Auto tries Claude Code's OAuth login, then `claude /usage`, then the claude.ai session cookie. -->
+                        <DockPanel>
+                            <ComboBox ItemsSource="{Binding ClaudeUsageSources}" SelectedItem="{Binding ClaudeUsageSource}" Style="{StaticResource RowComboBox}" />
+                            <TextBlock Text="Source" Style="{StaticResource RowLabel}" />
+                        </DockPanel>
+                        <Border Style="{StaticResource CardDivider}" />
+                        <!-- The CLI is the fallback source and refreshes an expired OAuth login; it runs in an
+                             isolated probe folder and deletes the transcript it leaves there. -->
+                        <CheckBox Content="Allow running the Claude CLI" IsChecked="{Binding ClaudeCliFallbackEnabled}" Style="{StaticResource ToggleSwitch}" />
+                    </StackPanel>
+                </Border>
 
-                <CheckBox IsChecked="{Binding StartAtLogin}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
-                    <TextBlock Text="Start at login" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                </CheckBox>
-                <TextBlock Text="Automatically launch costats when Windows starts."
-                           FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="30,0,0,16" />
+                <TextBlock Text="Show in widget" Style="{StaticResource SectionHeaderText}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <CheckBox Content="Model limits and Daily Routines" IsChecked="{Binding ClaudeShowModelWindows}" Style="{StaticResource ToggleSwitch}" />
+                        <Border Style="{StaticResource CardDivider}" />
+                        <CheckBox Content="Extra usage and credits" IsChecked="{Binding ClaudeShowCredits}" Style="{StaticResource ToggleSwitch}" />
+                        <Border Style="{StaticResource CardDivider}" />
+                        <CheckBox Content="Limit Reset Credits" IsChecked="{Binding ClaudeShowResetCredits}" Style="{StaticResource ToggleSwitch}" />
+                        <Border Style="{StaticResource CardDivider}" />
+                        <CheckBox Content="status.claude.com incidents" IsChecked="{Binding ClaudeStatusPageEnabled}" Style="{StaticResource ToggleSwitch}" />
+                    </StackPanel>
+                </Border>
 
-                <!-- Divider -->
-                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,0,0,16" />
+                <!-- The Web source reads the sessionKey cookie; plan renewal dates come from the same session. -->
+                <TextBlock Text="claude.ai session" Style="{StaticResource SectionHeaderText}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="sessionKey cookie" Style="{StaticResource BodyText}" Margin="0,0,0,8" />
+                        <DockPanel>
+                            <Button Content="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnClearClaudeSessionKeyClick" />
+                            <Button Content="Save" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnSaveClaudeSessionKeyClick"
+                                    Style="{DynamicResource AccentButtonStyle}" />
+                            <PasswordBox x:Name="ClaudeSessionKeyBox" VerticalContentAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding ClaudeSessionKeyStatus}" Style="{StaticResource StatusText}"
+                                   Visibility="{Binding ClaudeSessionKeyStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
+                        <Border Style="{StaticResource CardDivider}" />
+                        <CheckBox Content="Plan renewal and expiry" IsChecked="{Binding ClaudeShowSubscriptionDates}" Style="{StaticResource ToggleSwitch}" />
+                    </StackPanel>
+                </Border>
 
-                <!-- Automation Section -->
-                <TextBlock Text="AUTOMATION" FontSize="10" FontWeight="SemiBold"
-                           Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,12" />
-
-                <DockPanel Margin="0,0,0,6">
-                    <TextBlock Text="Refresh interval" FontSize="12"
-                               Foreground="{StaticResource TextPrimaryBrush}" DockPanel.Dock="Left"
-                               VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding RefreshOptions}"
-                              SelectedItem="{Binding SelectedRefreshOption}"
-                              Style="{StaticResource SettingsComboBox}"
-                              DockPanel.Dock="Right" HorizontalAlignment="Right" Width="120" />
-                </DockPanel>
-                <TextBlock Text="How often costats polls for usage data in the background."
-                           FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="0,0,0,0" />
-
-                <!-- Divider -->
-                <Border Height="1" Background="{StaticResource DividerBrush}" Margin="0,16,0,16" />
-
-                <!-- Claude Code section -->
-                <TextBlock Text="CLAUDE CODE" FontSize="10" FontWeight="SemiBold"
-                           Foreground="{StaticResource TextMutedBrush}" Margin="0,0,0,12" />
-
-                <!-- Claude usage source -->
-                <DockPanel Margin="0,0,0,6">
-                    <TextBlock Text="Usage source" FontSize="12"
-                               Foreground="{StaticResource TextPrimaryBrush}" DockPanel.Dock="Left"
-                               VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding ClaudeUsageSources}"
-                              SelectedItem="{Binding ClaudeUsageSource}"
-                              Style="{StaticResource SettingsComboBox}"
-                              DockPanel.Dock="Right" HorizontalAlignment="Right" Width="120" />
-                </DockPanel>
-                <TextBlock Text="Auto tries Claude Code's OAuth login, then `claude /usage`, then the claude.ai session cookie."
-                           FontSize="11" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
-
-                <CheckBox IsChecked="{Binding ClaudeCliFallbackEnabled}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
-                    <TextBlock Text="Allow running the Claude CLI" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                </CheckBox>
-                <TextBlock Text="Used as a fallback and to refresh an expired login. Runs in an isolated folder and cleans up after itself."
-                           FontSize="11" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap" Margin="30,0,0,10" />
-
-                <CheckBox IsChecked="{Binding ClaudeShowModelWindows}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
-                    <TextBlock Text="Model-specific weekly limits and Daily Routines" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                </CheckBox>
-                <CheckBox IsChecked="{Binding ClaudeShowCredits}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
-                    <TextBlock Text="Extra usage, credits and cloud credits" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                </CheckBox>
-                <CheckBox IsChecked="{Binding ClaudeShowResetCredits}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
-                    <TextBlock Text="Limit Reset Credits" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                </CheckBox>
-                <CheckBox IsChecked="{Binding ClaudeShowSubscriptionDates}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,6">
-                    <TextBlock Text="Plan renewal / expiry (needs claude.ai session)" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                </CheckBox>
-                <CheckBox IsChecked="{Binding ClaudeStatusPageEnabled}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,12">
-                    <TextBlock Text="Show status.claude.com incidents" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                </CheckBox>
-
-                <TextBlock Text="claude.ai sessionKey (Web source)" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                <TextBlock Text="From your browser's claude.ai cookies. Leave empty and save to clear."
-                           FontSize="11" Foreground="{StaticResource TextFaintBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                <DockPanel Margin="0,6,0,4">
-                    <Button Content="Save" Click="OnSaveClaudeSessionKeyClick" Style="{StaticResource SettingsButton}"
-                            DockPanel.Dock="Right" Margin="8,0,0,0" />
-                    <PasswordBox x:Name="ClaudeSessionKeyBox" Height="28" />
-                </DockPanel>
-                <TextBlock Text="{Binding ClaudeSessionKeyStatus}" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="0,0,0,10"
-                           Visibility="{Binding ClaudeSessionKeyStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
-
-                <TextBlock Text="Admin API key (organization spend)" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                <DockPanel Margin="0,6,0,4">
-                    <Button Content="Save" Click="OnSaveClaudeAdminKeyClick" Style="{StaticResource SettingsButton}"
-                            DockPanel.Dock="Right" Margin="8,0,0,0" />
-                    <PasswordBox x:Name="ClaudeAdminKeyBox" Height="28" />
-                </DockPanel>
-                <TextBlock Text="{Binding ClaudeAdminKeyStatus}" FontSize="11" Foreground="{StaticResource TextFaintBrush}" Margin="0,0,0,6"
-                           Visibility="{Binding ClaudeAdminKeyStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
-                <CheckBox IsChecked="{Binding ClaudeWorkspaceSpendEnabled}" Style="{StaticResource SettingsCheckBox}" Margin="0,0,0,0">
-                    <TextBlock Text="Break down Admin API spend by workspace" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" />
-                </CheckBox>
+                <!-- Organization spend from the Admin API (sk-ant-admin… keys, or ANTHROPIC_ADMIN_KEY). -->
+                <TextBlock Text="Admin API" Style="{StaticResource SectionHeaderText}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Admin API key" Style="{StaticResource BodyText}" Margin="0,0,0,8" />
+                        <DockPanel>
+                            <Button Content="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnClearClaudeAdminKeyClick" />
+                            <Button Content="Save" DockPanel.Dock="Right" Margin="8,0,0,0" Click="OnSaveClaudeAdminKeyClick"
+                                    Style="{DynamicResource AccentButtonStyle}" />
+                            <PasswordBox x:Name="ClaudeAdminKeyBox" VerticalContentAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding ClaudeAdminKeyStatus}" Style="{StaticResource StatusText}"
+                                   Visibility="{Binding ClaudeAdminKeyStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
+                        <Border Style="{StaticResource CardDivider}" />
+                        <CheckBox Content="Spend by workspace" IsChecked="{Binding ClaudeWorkspaceSpendEnabled}" Style="{StaticResource ToggleSwitch}" />
+                    </StackPanel>
+                </Border>
 
             </StackPanel>
-            </ScrollViewer>
-
-        </Grid>
-    </Border>
+        </ScrollViewer>
+    </Grid>
 </Window>

@@ -6,6 +6,9 @@ public sealed class AppSettings
     public string Hotkey { get; set; } = "Ctrl+Alt+U";
     public bool StartAtLogin { get; set; } = false;
 
+    /// <summary>Color theme: "System" (follows Windows), "Light" or "Dark".</summary>
+    public string Theme { get; set; } = "System";
+
     /// <summary>
     /// Claude quota source: "Auto" (OAuth → CLI → Web), "OAuth", "Web" or "CLI".
     /// </summary>

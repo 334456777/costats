@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-costats is a Windows tray app (WPF, .NET 10, `net10.0-windows`) that shows live Claude Code usage quotas, token counts and spend. The repository was trimmed to Claude only on purpose: Codex, Copilot, multi-account support and self-update were removed. The Claude provider is a Windows port of [CodexBar](https://github.com/steipete/CodexBar)'s Claude support. Its upstream behavior is documented in CodexBar's `docs/claude.md`.
+costats is a Windows tray app (WPF, .NET 10, `net10.0-windows`) that shows live Claude Code usage quotas, token counts and spend. The Claude provider is a Windows port of [CodexBar](https://github.com/steipete/CodexBar)'s Claude support. Its upstream behavior is documented in CodexBar's `docs/claude.md`.
 
 ## Commands
 
@@ -42,9 +42,11 @@ The layers follow a strict dependency chain: `Core` ← `Application` ← `Infra
   - `Claude/` is the Claude provider. Its pieces are described in the next section.
   - `Security/CredentialVault` stores secrets in Windows Credential Manager under `CredentialKeys`.
 - **costats.App**: the WPF app.
-  - `App.xaml.cs` builds the generic host and the DI container. There is one `ClaudeSource` (provider id `claude`) for the default Claude Code login; multi-account support was removed on purpose.
+  - `App.xaml.cs` builds the generic host and the DI container. It registers one `ClaudeSource` (provider id `claude`) for the default Claude Code login.
   - `PulseViewModel` subscribes to the pulse stream and maps the Claude reading to a `ProviderPulseViewModel`, which the glass widget (`GlassWidgetWindow.xaml`) binds to. The widget and settings window hide their scrollbars; content scrolls with the mouse wheel.
   - Usage bars draw a pace tick (where usage would be at an even rate) through the `PaceMarker` attached properties in the bar template.
+  - Styling uses WPF's Fluent theme. `Services/ThemeService` sets `Application.ThemeMode` from `AppSettings.Theme` (System, Light or Dark) and gives both borderless windows their DWM backdrop: Acrylic for the widget, Mica for Settings. Shared styles live in `App.xaml`. Colors are `DynamicResource` references to Fluent theme keys (such as `TextFillColorPrimaryBrush` or `SystemFillColorCriticalBrush`), so they follow theme switches. The only fixed colors are the Claude logo and the close button's red hover.
+  - `ThemeMode` is marked experimental (`WPF0001`) in .NET 10; `ThemeService` suppresses the warning where it sets it.
 
 ### Claude provider (`src/costats.Infrastructure/Claude/`)
 
@@ -54,7 +56,7 @@ The layers follow a strict dependency chain: `Core` ← `Application` ← `Infra
    - `Auto` tries OAuth → CLI → Web.
    - `OAuth`, `CLI` and `Web` use only that source.
    - If all live sources fail, the last good snapshot stays on screen, marked stale, for 24h. It is persisted to `%LOCALAPPDATA%\costats\cache\claude-usage-*.json`.
-   - `ClaudeOAuthClient` reads Claude Code's `.credentials.json` (from the profile directory, `CLAUDE_CONFIG_DIR`, or `~/.claude`).
+   - `ClaudeOAuthClient` reads Claude Code's `.credentials.json` (from `CLAUDE_CONFIG_DIR`, or `~/.claude`).
      - It never writes to that file. When the token has expired, the CLI is run so that Claude Code refreshes its own login.
    - `ClaudeCliRunner` runs `claude /usage` with stdin closed.
      - In that mode Claude Code prints the usage panel as plain text, so no ConPTY is needed.

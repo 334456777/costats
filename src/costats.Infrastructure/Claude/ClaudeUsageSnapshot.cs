@@ -7,7 +7,7 @@ public enum ClaudeDataSource
     Cli
 }
 
-/// <summary>Which live source the user asked for (Settings → Claude → Usage source).</summary>
+/// <summary>Which live source the user asked for (Settings → Usage source).</summary>
 public enum ClaudeSourceMode
 {
     Auto,

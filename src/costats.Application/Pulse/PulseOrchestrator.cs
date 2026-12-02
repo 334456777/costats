@@ -69,7 +69,6 @@ public sealed class PulseOrchestrator : BackgroundService, IPulseOrchestrator
 
             var errors = new List<string>();
 
-            // Keep provider reads sequential to avoid overlapping heavy file scans.
             var providerReads = new Dictionary<string, ProviderReading>(StringComparer.OrdinalIgnoreCase);
             foreach (var (providerId, providerSources) in byProvider)
             {

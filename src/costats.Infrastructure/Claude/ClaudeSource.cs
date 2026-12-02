@@ -56,7 +56,7 @@ public sealed class ClaudeSource : ISignalSource
         _statusPage = statusPage;
         _logger = logger ?? NullLogger.Instance;
         _scanner = new ClaudeCostScanner(
-            () => ClaudeConfigPaths.ProjectRoots(null),
+            () => ClaudeConfigPaths.ProjectRoots(),
             ClaudeCostScanner.DefaultCachePath(ProviderId));
         _snapshotCachePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -182,7 +182,7 @@ public sealed class ClaudeSource : ISignalSource
 
     private async Task<ClaudeUsageSnapshot> FetchOAuthAsync(bool allowCliRefresh, CancellationToken cancellationToken)
     {
-        var configDir = ClaudeConfigPaths.ResolveConfigDir(null);
+        var configDir = ClaudeConfigPaths.ResolveConfigDir();
         var credentials = ClaudeConfigPaths.LoadCredentials(configDir)
             ?? throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.NotConfigured,
@@ -249,7 +249,7 @@ public sealed class ClaudeSource : ISignalSource
 
         try
         {
-            var snapshot = await _cli.FetchUsageAsync(null, cancellationToken).ConfigureAwait(false);
+            var snapshot = await _cli.FetchUsageAsync(cancellationToken).ConfigureAwait(false);
             _cliResult = (snapshot, DateTimeOffset.UtcNow);
             _cliFailures = 0;
             _cliBlockedUntil = DateTimeOffset.MinValue;
@@ -271,7 +271,7 @@ public sealed class ClaudeSource : ISignalSource
         var sessionKey = await LoadSessionKeyAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new ClaudeFetchException(
                 ClaudeFetchErrorKind.NotConfigured,
-                "No claude.ai session cookie saved. Paste your sessionKey in Settings → Claude.");
+                "No claude.ai session cookie saved. Paste your sessionKey in Settings → claude.ai session.");
         return await _web.FetchUsageAsync(sessionKey, cancellationToken).ConfigureAwait(false);
     }
 

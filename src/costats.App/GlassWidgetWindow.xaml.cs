@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Navigation;
+using costats.App.Services;
 using costats.App.ViewModels;
 using costats.Application.Shell;
 
@@ -10,30 +10,21 @@ namespace costats.App
 {
     public partial class GlassWidgetWindow : Window
     {
-        private readonly IGlassBackdropService _backdropService;
         private readonly SettingsWindow _settingsWindow;
 
-        public GlassWidgetWindow(PulseViewModel viewModel, SettingsWindow settingsWindow, IGlassBackdropService backdropService)
+        public GlassWidgetWindow(PulseViewModel viewModel, SettingsWindow settingsWindow, ThemeService theme)
         {
             InitializeComponent();
             DataContext = viewModel;
-            _backdropService = backdropService;
             _settingsWindow = settingsWindow;
-            SourceInitialized += OnSourceInitialized;
+            theme.Attach(this, BackdropKind.Acrylic);
             MouseLeftButtonDown += OnMouseLeftButtonDown;
             Deactivated += OnDeactivated;
-
-        }
-
-        private void OnSourceInitialized(object? sender, EventArgs e)
-        {
-            // Skip backdrop - we use AllowsTransparency with custom Border for rounded corners
-            // Applying DWM backdrop creates a conflicting layer with different corner radius
         }
 
         private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            // Allow dragging the window, but only if clicking on the background (not on buttons/controls)
+            // Drag from empty space only, so clicks on buttons and links still reach them.
             if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is System.Windows.Controls.Border or System.Windows.Controls.Grid or Window)
             {
                 try
@@ -42,35 +33,18 @@ namespace costats.App
                 }
                 catch (InvalidOperationException)
                 {
-                    // DragMove can throw if called at wrong time
+                    // DragMove throws when the mouse button was already released.
                 }
             }
         }
 
         private void OnDeactivated(object? sender, EventArgs e)
         {
-            // Hide window when it loses focus (like a popup)
+            // The widget is a flyout: it closes when it loses focus.
             Hide();
         }
 
-        private void OnQuitClick(object sender, RoutedEventArgs e)
-        {
-            System.Windows.Application.Current.Shutdown();
-        }
-
-        private void OnSettingsClick(object sender, RoutedEventArgs e)
-        {
-            var workArea = SystemParameters.WorkArea;
-            _settingsWindow.Left = (workArea.Width - _settingsWindow.Width) / 2 + workArea.Left;
-            _settingsWindow.Top = (workArea.Height - _settingsWindow.Height) / 2 + workArea.Top;
-
-            if (!_settingsWindow.IsVisible)
-            {
-                _settingsWindow.Show();
-            }
-
-            _settingsWindow.Activate();
-        }
+        private void OnSettingsClick(object sender, RoutedEventArgs e) => _settingsWindow.ShowCentered();
 
         private void OnUsageLinkNavigate(object sender, RequestNavigateEventArgs e)
         {
