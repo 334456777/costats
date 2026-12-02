@@ -3,7 +3,14 @@ using costats.Core.Pulse;
 namespace costats.App.ViewModels;
 
 /// <summary>An extra quota meter (model-scoped weekly, Daily Routines, monthly spend cap).</summary>
-public sealed record QuotaLaneViewModel(string Title, double Progress, string UsageLabel, string ResetText, string PaceText)
+public sealed record QuotaLaneViewModel(
+    string Title,
+    double Progress,
+    string UsageLabel,
+    string ResetText,
+    string PaceText,
+    double PaceProgress,
+    string PaceColor)
 {
     public bool HasPace => PaceText.Length > 0;
 
@@ -15,14 +22,21 @@ public sealed record QuotaLaneViewModel(string Title, double Progress, string Us
             : lane.ResetDescription ?? string.Empty;
 
         var pace = lane.ResetsAt is { } at && lane.Window is { } window
-            ? UsageFormatter.FormatPace(UsagePace.Calculate(used, at, window)) ?? string.Empty
-            : string.Empty;
+            ? UsagePace.Calculate(used, at, window, now)
+            : null;
 
         var label = lane.Id == "claude-extra-usage" && lane.ResetDescription is { } spend
             ? $"{Math.Round(used):0}% · {spend}"
             : $"{Math.Round(used):0}% used";
 
-        return new QuotaLaneViewModel(lane.Title, used / 100.0, label, resetText, pace);
+        return new QuotaLaneViewModel(
+            lane.Title,
+            used / 100.0,
+            label,
+            resetText,
+            UsageFormatter.FormatPace(pace, now) ?? string.Empty,
+            pace is null ? double.NaN : pace.ExpectedUsedPercent / 100.0,
+            PaceStyle.ColorFor(pace));
     }
 }
 
@@ -44,4 +58,19 @@ public sealed record DetailRowViewModel(string Label, string Value, string Secon
             DetailTone.Muted => "#5C5975",
             _ => "#1E1B2E"
         });
+}
+
+/// <summary>Colors for the pace tick: green with quota in reserve, red when running ahead of pace.</summary>
+public static class PaceStyle
+{
+    public const string Neutral = "#4A4760";
+    public const string Reserve = "#047857";
+    public const string Deficit = "#DC2626";
+
+    public static string ColorFor(UsagePace? pace) => pace?.Stage switch
+    {
+        null or PaceStage.OnTrack => Neutral,
+        PaceStage.SlightlyBehind or PaceStage.Behind or PaceStage.FarBehind => Reserve,
+        _ => Deficit
+    };
 }

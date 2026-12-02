@@ -39,14 +39,14 @@ The layers follow a strict dependency chain: `Core` ← `Application` ← `Infra
   - When several sources share a provider id, `SourceSelector` picks the best reading.
   - `AppSettings` is a mutable singleton. The settings window changes it live, and sources re-read it on every refresh.
 - **costats.Infrastructure**: data sources.
-  - `Providers/` holds the Codex and Copilot sources and multicc profile discovery.
+  - `Providers/` holds the Codex and Copilot sources.
   - `Claude/` is the Claude provider. Its pieces are described in the next section.
   - `Expense/LogDigestor` and `Usage/UsageLogScanner` are Codex-only.
   - `Security/CredentialVault` stores secrets in Windows Credential Manager under `CredentialKeys`.
 - **costats.App**: the WPF app.
-  - `App.xaml.cs` builds the generic host and the DI container. This is where the Claude sources are registered: one `ClaudeSource` for the default login, or one per multicc profile, with provider id `claude:<name>`.
+  - `App.xaml.cs` builds the generic host and the DI container. There is one `ClaudeSource` (provider id `claude`) for the default Claude Code login; multi-account support was removed on purpose.
   - `PulseViewModel` subscribes to the pulse stream and maps each reading to a `ProviderPulseViewModel`, which the glass widget (`GlassWidgetWindow.xaml`) binds to.
-  - When multicc is active, Claude profiles are shown stacked in `Views/ClaudeMultiPanelView`.
+  - Usage bars draw a pace tick (where usage would be at an even rate) through the `PaceMarker` attached properties in the bar template.
   - `Services/Updates/` stages self-updates from GitHub Releases. The updates are applied by `apply-update.ps1` on the next startup.
 
 ### Claude provider (`src/costats.Infrastructure/Claude/`)

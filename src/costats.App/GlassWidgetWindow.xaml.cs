@@ -59,8 +59,7 @@ namespace costats.App
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName is nameof(PulseViewModel.IsMulticcActive) or
-                nameof(PulseViewModel.SelectedTabIndex))
+            if (e.PropertyName is nameof(PulseViewModel.SelectedTabIndex))
             {
                 UpdateWindowHeight();
             }
@@ -69,15 +68,14 @@ namespace costats.App
         private void UpdateWindowHeight()
         {
             // Defer to Loaded priority so the height change renders in the same frame
-            // as panel visibility changes from MultiDataTrigger bindings.
-            // Without this, the window resizes before panels swap, causing a visible flash.
+            // as the tab content swap, avoiding a visible flash.
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
             {
                 var vm = DataContext as PulseViewModel;
                 if (vm is null) return;
 
                 // The Claude tab carries extra meters and detail rows; its content scrolls beyond this.
-                var targetHeight = vm.SelectedTabIndex == 1 ? (vm.IsMulticcActive ? 720.0 : 700.0) : 580.0;
+                var targetHeight = vm.SelectedTabIndex == 1 ? 700.0 : 580.0;
                 if (Math.Abs(Height - targetHeight) > 1.0)
                 {
                     // Keep the edge nearest the taskbar fixed so growing never pushes the widget off-screen.
