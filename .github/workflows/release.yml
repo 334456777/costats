@@ -18,18 +18,10 @@ env:
   PROJECT_PATH: src/costats.App/costats.App.csproj
 
 jobs:
+  # The release is one file: the framework-dependent, single-file x64 costats.App.exe, not zipped.
   build:
-    name: Build ${{ matrix.platform }}
+    name: Build win-x64
     runs-on: windows-latest
-
-    strategy:
-      matrix:
-        platform: [win-x64, win-arm64]
-        include:
-          - platform: win-x64
-            artifact_name: costats-win-x64
-          - platform: win-arm64
-            artifact_name: costats-win-arm64
 
     steps:
       - name: Checkout
@@ -66,34 +58,29 @@ jobs:
         run: |
           dotnet publish ${{ env.PROJECT_PATH }} `
             --configuration Release `
-            --runtime ${{ matrix.platform }} `
+            --runtime win-x64 `
             --self-contained false `
-            --output ./publish/${{ matrix.platform }} `
+            --output ./publish/win-x64 `
             -p:PublishSingleFile=true `
             -p:PublishReadyToRun=false `
             -p:DebugType=embedded `
             -p:VersionPrefix=${{ steps.version.outputs.VERSION }} `
             -p:Version=${{ steps.version.outputs.VERSION }}
 
-      - name: Create archive
+      - name: Check output
         shell: pwsh
         run: |
-          $zipName = "${{ matrix.artifact_name }}-v${{ steps.version.outputs.VERSION }}.zip"
-          Compress-Archive -Path ./publish/${{ matrix.platform }}/* -DestinationPath ./$zipName
-          $hash = (Get-FileHash -Path ./$zipName -Algorithm SHA256).Hash.ToLowerInvariant()
-          $checksumName = "$zipName.sha256"
-          Set-Content -Path ./$checksumName -Value "$hash  $zipName" -Encoding Ascii
-          echo "ZIP_NAME=$zipName" >> $env:GITHUB_OUTPUT
-          echo "CHECKSUM_NAME=$checksumName" >> $env:GITHUB_OUTPUT
-        id: archive
+          $files = @(Get-ChildItem ./publish/win-x64 -File)
+          $files | ForEach-Object { "$($_.Name) $($_.Length)" }
+          if ($files.Count -ne 1 -or $files[0].Name -ne 'costats.App.exe') {
+            throw "Expected the publish folder to hold only costats.App.exe."
+          }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
-          path: |
-            ./${{ steps.archive.outputs.ZIP_NAME }}
-            ./${{ steps.archive.outputs.CHECKSUM_NAME }}
+          name: costats-win-x64
+          path: ./publish/win-x64/costats.App.exe
           retention-days: 30
 
   release:
@@ -124,13 +111,14 @@ jobs:
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
           echo "Version: $VERSION"
 
-      - name: Download all artifacts
+      - name: Download artifact
         uses: actions/download-artifact@v4
         with:
+          name: costats-win-x64
           path: ./artifacts
 
       - name: List artifacts
-        run: find ./artifacts -type f \( -name "*.zip" -o -name "*.sha256" \)
+        run: ls -l ./artifacts
 
       - name: Generate changelog
         id: changelog
@@ -141,20 +129,16 @@ jobs:
           git log --pretty=format:"- %s (%h)" $(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")..HEAD >> CHANGELOG.md 2>/dev/null || echo "- Initial release" >> CHANGELOG.md
           echo "" >> CHANGELOG.md
           echo "" >> CHANGELOG.md
-          echo "## Downloads" >> CHANGELOG.md
+          echo "## Download" >> CHANGELOG.md
           echo "" >> CHANGELOG.md
-          echo "| Platform | Download |" >> CHANGELOG.md
-          echo "|----------|----------|" >> CHANGELOG.md
-          echo "| Windows x64 | \`costats-win-x64-v$VERSION.zip\` |" >> CHANGELOG.md
-          echo "| Windows ARM64 | \`costats-win-arm64-v$VERSION.zip\` |" >> CHANGELOG.md
+          echo "\`costats.App.exe\` (Windows x64, v$VERSION)" >> CHANGELOG.md
           echo "" >> CHANGELOG.md
           echo "## Installation" >> CHANGELOG.md
           echo "" >> CHANGELOG.md
-          echo "1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) if it is not already installed" >> CHANGELOG.md
-          echo "2. Download the appropriate ZIP for your system" >> CHANGELOG.md
-          echo "3. Extract to a folder of your choice" >> CHANGELOG.md
-          echo "4. Run \`costats.App.exe\`" >> CHANGELOG.md
-          echo "5. (Optional) Enable 开机时启动 (Start at login) in 设置 (Settings)" >> CHANGELOG.md
+          echo "1. Install the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64) if it is not already installed" >> CHANGELOG.md
+          echo "2. Download \`costats.App.exe\` and put it in a folder of your choice" >> CHANGELOG.md
+          echo "3. Run \`costats.App.exe\`" >> CHANGELOG.md
+          echo "4. (Optional) Enable 开机时启动 (Start at login) in 设置 (Settings)" >> CHANGELOG.md
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -164,11 +148,7 @@ jobs:
           body_path: CHANGELOG.md
           draft: false
           prerelease: ${{ contains(steps.version.outputs.VERSION, 'alpha') || contains(steps.version.outputs.VERSION, 'beta') || contains(steps.version.outputs.VERSION, 'rc') }}
-          files: |
-            ./artifacts/costats-win-x64/*.zip
-            ./artifacts/costats-win-x64/*.sha256
-            ./artifacts/costats-win-arm64/*.zip
-            ./artifacts/costats-win-arm64/*.sha256
+          files: ./artifacts/costats.App.exe
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
