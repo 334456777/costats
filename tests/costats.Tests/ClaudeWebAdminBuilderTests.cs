@@ -1,3 +1,4 @@
+using costats.App.ViewModels;
 using costats.Application.Settings;
 using costats.Core.Pulse;
 using costats.Infrastructure.Claude;
@@ -179,14 +180,25 @@ public class ClaudeWebAdminBuilderTests
     }
 
     [Fact]
-    public void DegradedStatusIsShownFirst()
+    public void DegradedStatusGetsItsOwnCardNotADetailRow()
     {
         var health = new ServiceHealth("major", "Partial outage", Now);
         var reading = Build(new ClaudeUsageSnapshot { Source = ClaudeDataSource.OAuth, FetchedAt = Now, Weekly = new ClaudeRateWindow(1, null) }, health: health);
-        var first = reading.Usage!.Details![0];
-        Assert.Equal("claude-status", first.Id);
-        Assert.Equal(DetailTone.Critical, first.Tone);
         Assert.Equal(health, reading.Health);
+        Assert.Empty(reading.Usage!.Details!);
+
+        var vm = ProviderPulseViewModel.FromReading(reading, "claude", "Claude");
+        Assert.True(vm.HasServiceIssue);
+        Assert.Equal("Partial outage", vm.ServiceStatusText);
+        Assert.Equal("Critical", vm.ServiceStatusTone);
+
+        var minor = ProviderPulseViewModel.FromReading(
+            reading with { Health = new ServiceHealth("minor", "Partially Degraded Service", Now) }, "claude", "Claude");
+        Assert.Equal("Partially Degraded Service", minor.ServiceStatusText);
+        Assert.Equal("Warning", minor.ServiceStatusTone);
+
+        var healthy = ProviderPulseViewModel.FromReading(reading with { Health = health with { Indicator = "none" } }, "claude", "Claude");
+        Assert.False(healthy.HasServiceIssue);
 
         Assert.Equal("minor", ClaudeStatusPageClient.Parse("""{ "status": { "indicator": "minor", "description": "Minor Service Outage" } }""", Now)!.Indicator);
     }
