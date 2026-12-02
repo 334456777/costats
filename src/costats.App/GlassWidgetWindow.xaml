@@ -33,20 +33,24 @@
                       VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
 
-                <!-- Header: logo, account status and plan -->
+                <!-- Header: logo, name and plan on the first row; the status line spans the full width below -->
                 <Grid Margin="4,4,4,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <Path Data="{StaticResource ClaudeIconPath}" Fill="#D97757" Width="24" Height="24" Stretch="Uniform"
-                          VerticalAlignment="Top" Margin="0,4,12,0" />
-                    <StackPanel Grid.Column="1">
-                        <TextBlock Text="{Binding DisplayName}" Style="{StaticResource SubtitleText}" />
-                        <TextBlock Text="{Binding StatusSummary}" Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
-                    </StackPanel>
-                    <Border Grid.Column="2" VerticalAlignment="Top" Margin="8,6,0,0" Padding="8,2" CornerRadius="4"
+                          VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" Style="{StaticResource SubtitleText}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding StatusSummary}" Style="{StaticResource CaptionText}"
+                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"
+                               ToolTip="{Binding StatusSummary}" />
+                    <Border Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" Padding="8,2" CornerRadius="4"
                             Background="{DynamicResource AccentFillColorDefaultBrush}"
                             Visibility="{Binding PlanText, Converter={x:Static local:StringToVisibilityConverter.Instance}}">
                         <TextBlock Text="{Binding PlanText}" FontSize="12" FontWeight="SemiBold"
