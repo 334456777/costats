@@ -17,6 +17,8 @@ A lightweight Windows tray app that shows live Claude Code usage quotas, token c
 The Claude provider is a Windows port of [CodexBar](https://github.com/steipete/CodexBar)'s Claude support.
 
 ## Install
+costats needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (Windows, x64 or Arm64). The app itself is a single exe of about 1.5 MB.
+
 Build from source (see **Build** below), or, once this repository has a release:
 ```powershell
 iwr -useb https://raw.githubusercontent.com/334456777/costats/master/scripts/install.ps1 | iex
@@ -82,7 +84,7 @@ dotnet build .\costats.sln -c Release
 # Test
 dotnet test .\costats.sln
 
-# Publish portable single-file binaries (x64 + arm64), with .sha256 checksums
+# Publish framework-dependent single-file binaries (x64 + arm64), with .sha256 checksums
 .\scripts\publish.ps1
 ```
 

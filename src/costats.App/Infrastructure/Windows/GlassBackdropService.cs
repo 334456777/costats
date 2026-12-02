@@ -1,10 +1,21 @@
 using System.Runtime.InteropServices;
-using costats.Application.Shell;
 
 namespace costats.Infrastructure.Windows;
 
-public sealed class GlassBackdropService : IGlassBackdropService
+/// <summary>Window material behind a borderless window.</summary>
+public enum BackdropKind
 {
+    /// <summary>Mica, for long-lived windows such as Settings.</summary>
+    Mica,
+
+    /// <summary>Acrylic, for transient flyouts such as the tray widget.</summary>
+    Acrylic
+}
+
+/// <summary>DWM rounded corners, backdrop material and light or dark tint for borderless windows.</summary>
+public sealed class GlassBackdropService
+{
+    /// <summary>True on Windows 11 22H2 and later, where DWM draws Mica and Acrylic.</summary>
     public bool IsSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
 
     public void ApplyBackdrop(IntPtr hwnd, BackdropKind kind, bool dark)

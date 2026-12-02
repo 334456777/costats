@@ -12,7 +12,12 @@
         Topmost="True"
         Background="Transparent"
         FontFamily="{StaticResource UiFont}"
-        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+        KeyboardNavigation.TabNavigation="None"
+        KeyboardNavigation.ControlTabNavigation="None"
+        KeyboardNavigation.DirectionalNavigation="None">
+
+    <!-- Mouse-only: Tab and arrow keys do not move focus (App.xaml.cs also hides every focus rectangle). -->
 
     <!-- Borderless window whose client area is DWM glass, so the Mica backdrop shows through -->
     <WindowChrome.WindowChrome>

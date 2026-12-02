@@ -11,7 +11,12 @@
         Topmost="True"
         Background="Transparent"
         FontFamily="{StaticResource UiFont}"
-        Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+        KeyboardNavigation.TabNavigation="None"
+        KeyboardNavigation.ControlTabNavigation="None"
+        KeyboardNavigation.DirectionalNavigation="None">
+
+    <!-- Mouse-only: Tab and arrow keys do not move focus (App.xaml.cs also hides every focus rectangle). -->
 
     <!-- Borderless window whose client area is DWM glass, so the Acrylic backdrop shows through -->
     <WindowChrome.WindowChrome>
@@ -29,7 +34,7 @@
         </Grid.RowDefinitions>
 
         <!-- Content scrolls with the mouse wheel; the scrollbar stays hidden -->
-        <ScrollViewer Grid.Row="0" DataContext="{Binding Claude}"
+        <ScrollViewer Grid.Row="0" DataContext="{Binding Claude}" Focusable="False"
                       VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
 

@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using costats.App.Services;
 using costats.App.ViewModels;
-using costats.Application.Shell;
+using costats.Infrastructure.Windows;
 
 namespace costats.App
 {

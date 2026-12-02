@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using costats.Application.Settings;
-using costats.Application.Shell;
+using costats.Infrastructure.Windows;
 using Microsoft.Win32;
 
 namespace costats.App.Services;
@@ -15,11 +15,11 @@ public sealed class ThemeService : IDisposable
 {
     public static IReadOnlyList<string> Choices { get; } = ["System", "Light", "Dark"];
 
-    private readonly IGlassBackdropService _backdrop;
+    private readonly GlassBackdropService _backdrop;
     private readonly List<(Window Window, BackdropKind Kind)> _windows = [];
     private string _choice;
 
-    public ThemeService(AppSettings settings, IGlassBackdropService backdrop)
+    public ThemeService(AppSettings settings, GlassBackdropService backdrop)
     {
         _backdrop = backdrop;
         _choice = Normalize(settings.Theme);

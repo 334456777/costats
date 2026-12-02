@@ -5,7 +5,6 @@ using System.Windows.Controls;
 using H.NotifyIcon;
 using costats.App.ViewModels;
 using costats.Application.Pulse;
-using costats.Core.Pulse;
 using Microsoft.Win32;
 using Serilog;
 
@@ -19,7 +18,7 @@ namespace costats.App.Services
         private readonly TaskbarIcon _taskbarIcon;
         private readonly GlassWidgetWindow _widgetWindow;
         private readonly SettingsWindow _settingsWindow;
-        private readonly IPulseOrchestrator _pulseOrchestrator;
+        private readonly PulseOrchestrator _pulseOrchestrator;
         private readonly PulseViewModel _viewModel;
         private readonly TaskbarPositionService _taskbarPosition;
 
@@ -27,7 +26,7 @@ namespace costats.App.Services
             PulseViewModel viewModel,
             GlassWidgetWindow widgetWindow,
             SettingsWindow settingsWindow,
-            IPulseOrchestrator pulseOrchestrator,
+            PulseOrchestrator pulseOrchestrator,
             TaskbarPositionService taskbarPosition)
         {
             _viewModel = viewModel;
@@ -100,7 +99,7 @@ namespace costats.App.Services
             showItem.Click += (_, _) => ShowWidget();
 
             var refreshItem = new MenuItem { Header = "Refresh Now" };
-            refreshItem.Click += async (_, _) => await _pulseOrchestrator.RefreshOnceAsync(RefreshTrigger.Manual, CancellationToken.None);
+            refreshItem.Click += async (_, _) => await _pulseOrchestrator.RefreshAsync(showProgress: true);
 
             var settingsItem = new MenuItem { Header = "Settings..." };
             settingsItem.Click += (_, _) => ShowSettings();

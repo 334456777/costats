@@ -1,44 +1,36 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Input;
 using costats.App.Services;
 using costats.App.ViewModels;
-using costats.Application.Abstractions;
 using costats.Application.Pulse;
-using costats.Application.Security;
 using costats.Application.Settings;
-using costats.Application.Shell;
-using costats.Core.Pulse;
 using costats.Infrastructure.Claude;
-using costats.Infrastructure.Pulse;
 using costats.Infrastructure.Security;
 using costats.Infrastructure.Settings;
-using costats.Infrastructure.Time;
 using costats.Infrastructure.Windows;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Serilog;
 
 namespace costats.App
 {
     public partial class App : System.Windows.Application
     {
-        private IHost? _host;
         private SingleInstanceCoordinator? _singleInstance;
+        private PulseOrchestrator? _orchestrator;
+        private HotkeyService? _hotkey;
+        private TrayHost? _tray;
+        private ThemeService? _theme;
 
-        protected override void OnStartup(System.Windows.StartupEventArgs e)
+        protected override void OnStartup(StartupEventArgs e)
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             base.OnStartup(e);
 
-            BootstrapEarlyLogger();
+            ConfigureLogging();
             RegisterExceptionHandlers();
-
-            var version = Assembly.GetExecutingAssembly().GetName().Version;
-            Log.Information("costats starting (v{Version}, PID {Pid})", version, Environment.ProcessId);
+            HideFocusRectangles();
+            Log.Information("costats starting (v{Version}, PID {Pid})", Assembly.GetExecutingAssembly().GetName().Version, Environment.ProcessId);
 
             _singleInstance = new SingleInstanceCoordinator("costats");
             if (!_singleInstance.IsPrimary)
@@ -54,7 +46,7 @@ namespace costats.App
                     }
                     catch
                     {
-                        // Ignore activation errors on secondary instances.
+                        // The primary may be shutting down; this instance exits either way.
                     }
                     finally
                     {
@@ -67,22 +59,13 @@ namespace costats.App
             _ = InitializeAsync();
         }
 
-        protected override async void OnExit(System.Windows.ExitEventArgs e)
+        protected override void OnExit(ExitEventArgs e)
         {
             Log.Information("Application exiting (ExitCode={ExitCode})", e.ApplicationExitCode);
-            try
-            {
-                if (_host is not null)
-                {
-                    await _host.StopAsync();
-                    _host.Dispose();
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Error during host shutdown");
-            }
-
+            _hotkey?.Dispose();
+            _orchestrator?.Dispose();
+            _tray?.Dispose();
+            _theme?.Dispose();
             _singleInstance?.Dispose();
             Log.CloseAndFlush();
             base.OnExit(e);
@@ -97,7 +80,7 @@ namespace costats.App
 
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    var tray = InitializeHost(settingsStore, settings);
+                    var tray = Compose(settingsStore, settings);
                     LogFireAndForget(StartListenerAsync(tray), "SingleInstanceListener");
                     tray.ShowWidget();
                 });
@@ -105,7 +88,7 @@ namespace costats.App
             catch (Exception ex)
             {
                 Log.Fatal(ex, "Startup failed");
-                System.Windows.MessageBox.Show(
+                MessageBox.Show(
                     $"Startup error: {ex.Message}\n\n{ex.StackTrace}",
                     "costats Error",
                     MessageBoxButton.OK,
@@ -115,11 +98,40 @@ namespace costats.App
         }
 
         /// <summary>
-        /// Bootstraps Serilog before the host is built so that startup and
-        /// exception-handler logs reach the file sink even if host init fails.
-        /// The host builder replaces this logger with the fully-configured one.
+        /// Creates the app's objects. ThemeService comes before any window: it sets
+        /// <c>Application.ThemeMode</c>, which the windows' Fluent styles resolve against.
         /// </summary>
-        private static void BootstrapEarlyLogger()
+        private TrayHost Compose(JsonSettingsStore settingsStore, AppSettings settings)
+        {
+            var vault = new CredentialVault();
+            var source = new ClaudeSource(settings, vault, new ClaudeStatusPageClient());
+            _orchestrator = new PulseOrchestrator(source, TimeSpan.FromMinutes(Math.Max(1, settings.RefreshMinutes)));
+
+            _theme = new ThemeService(settings, new GlassBackdropService());
+            var pulse = new PulseViewModel(_orchestrator);
+            var settingsWindow = new SettingsWindow(new SettingsViewModel(settingsStore, settings, _orchestrator, vault, _theme), _theme);
+            var widget = new GlassWidgetWindow(pulse, settingsWindow, _theme);
+
+            _tray = new TrayHost(pulse, widget, settingsWindow, _orchestrator, new TaskbarPositionService());
+            _hotkey = new HotkeyService(settings.Hotkey, _tray.ToggleWidget);
+            _orchestrator.Start();
+            return _tray;
+        }
+
+        /// <summary>
+        /// costats is used with the mouse only. Clearing <c>FocusVisualStyle</c> just before any element
+        /// takes keyboard focus stops WPF from drawing focus rectangles anywhere, including inside the
+        /// Fluent control styles and the ComboBox drop-downs, which set their own focus visuals.
+        /// </summary>
+        private static void HideFocusRectangles()
+        {
+            EventManager.RegisterClassHandler(typeof(FrameworkElement), Keyboard.PreviewGotKeyboardFocusEvent,
+                new KeyboardFocusChangedEventHandler((sender, _) => ((FrameworkElement)sender).FocusVisualStyle = null));
+            EventManager.RegisterClassHandler(typeof(FrameworkContentElement), Keyboard.PreviewGotKeyboardFocusEvent,
+                new KeyboardFocusChangedEventHandler((sender, _) => ((FrameworkContentElement)sender).FocusVisualStyle = null));
+        }
+
+        private static void ConfigureLogging()
         {
             var logDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -128,13 +140,11 @@ namespace costats.App
 
             Log.Logger = new LoggerConfiguration()
                 .MinimumLevel.Information()
-                .WriteTo.Debug()
                 .WriteTo.File(
                     Path.Combine(logDir, "costats-.log"),
                     rollingInterval: RollingInterval.Day,
                     retainedFileCountLimit: 14,
                     outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] [{SourceContext}] {Message:lj}{NewLine}{Exception}")
-                .Enrich.FromLogContext()
                 .CreateLogger();
         }
 
@@ -161,85 +171,15 @@ namespace costats.App
                 }
             };
 
-            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-            {
-                Log.CloseAndFlush();
-            };
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => Log.CloseAndFlush();
         }
 
-        /// <summary>
-        /// Observes a fire-and-forget task so exceptions are logged instead
-        /// of silently swallowed or deferred to the finalizer.
-        /// </summary>
+        /// <summary>Logs a fire-and-forget task's exception instead of leaving it unobserved.</summary>
         private static void LogFireAndForget(Task task, string operationName)
         {
             task.ContinueWith(
                 t => Log.Error(t.Exception!.GetBaseException(), "Background task {Operation} faulted", operationName),
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
-        }
-
-        private TrayHost InitializeHost(ISettingsStore settingsStore, AppSettings settings)
-        {
-            _host = Host.CreateDefaultBuilder()
-                .ConfigureAppConfiguration(config =>
-                {
-                    config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);
-                    config.AddJsonFile("appsettings.Development.json", optional: true, reloadOnChange: true);
-                })
-                .UseSerilog((context, services, loggerConfig) =>
-                {
-                    loggerConfig
-                        .ReadFrom.Configuration(context.Configuration)
-                        .Enrich.FromLogContext();
-                })
-                .ConfigureServices(services =>
-                {
-                    services.AddSingleton<ISettingsStore>(settingsStore);
-                    services.AddSingleton(settings);
-
-                    services.AddOptions<PulseOptions>()
-                        .Configure<AppSettings>((options, appSettings) =>
-                        {
-                            var minutes = Math.Max(1, appSettings.RefreshMinutes);
-                            options.RefreshInterval = TimeSpan.FromMinutes(minutes);
-                        });
-
-                    services.AddSingleton<IClock, SystemClock>();
-
-                    services.AddSingleton<PulseBroadcaster>();
-                    services.AddSingleton<ISourceSelector, SourceSelector>();
-                    services.AddSingleton<ClaudeStatusPageClient>();
-                    services.AddSingleton<ISignalSource>(sp => new ClaudeSource(
-                        sp.GetRequiredService<AppSettings>(),
-                        sp.GetRequiredService<ICredentialVault>(),
-                        sp.GetRequiredService<ClaudeStatusPageClient>(),
-                        sp.GetRequiredService<ILoggerFactory>().CreateLogger<ClaudeSource>()));
-
-                    services.AddSingleton<IPulseSnapshotWriter, JsonPulseSnapshotWriter>();
-                    services.AddSingleton<IPulseOrchestrator, PulseOrchestrator>();
-                    services.AddHostedService(sp => (PulseOrchestrator)sp.GetRequiredService<IPulseOrchestrator>());
-
-                    services.AddSingleton<ICredentialVault, CredentialVault>();
-                    services.AddSingleton<IGlassBackdropService, GlassBackdropService>();
-                    services.AddSingleton<ThemeService>();
-
-                    services.AddSingleton<PulseViewModel>();
-                    services.AddSingleton<SettingsViewModel>();
-                    services.AddSingleton<GlassWidgetWindow>();
-                    services.AddSingleton<SettingsWindow>();
-                    services.AddSingleton<TaskbarPositionService>();
-                    services.AddSingleton<TrayHost>();
-                    services.AddSingleton<HotkeyService>();
-                })
-                .Build();
-
-            _host.Start();
-
-            var lifetime = _host.Services.GetRequiredService<IHostApplicationLifetime>();
-            lifetime.ApplicationStopping.Register(() => Log.Warning("Host is stopping"));
-
-            _ = _host.Services.GetRequiredService<HotkeyService>();
-            return _host.Services.GetRequiredService<TrayHost>();
         }
 
         private async Task StartListenerAsync(TrayHost tray)
