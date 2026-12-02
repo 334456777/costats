@@ -62,9 +62,6 @@ public sealed class ClaudeSource
         _web.SessionKeyRotated += key => _ = SaveRotatedSessionKeyAsync(key);
     }
 
-    /// <summary>The cache files this version reads; <see cref="LegacyData"/> keeps these and removes the rest.</summary>
-    public static IReadOnlyList<string> CacheFiles { get; } = [SnapshotCachePath, ClaudeCostScanner.DefaultCachePath(CacheId)];
-
     public async Task<ProviderReading> ReadAsync(CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
