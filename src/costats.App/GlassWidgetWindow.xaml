@@ -14,7 +14,8 @@
         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         KeyboardNavigation.TabNavigation="None"
         KeyboardNavigation.ControlTabNavigation="None"
-        KeyboardNavigation.DirectionalNavigation="None">
+        KeyboardNavigation.DirectionalNavigation="None"
+        FocusVisualStyle="{x:Null}">
 
     <!-- The widget is mouse-only: Tab and arrow keys do not move focus, and nothing draws a focus rectangle. -->
 
@@ -40,7 +41,7 @@
         </Grid.RowDefinitions>
 
         <!-- Content scrolls with the mouse wheel; the scrollbar stays hidden -->
-        <ScrollViewer Grid.Row="0" DataContext="{Binding Claude}"
+        <ScrollViewer Grid.Row="0" DataContext="{Binding Claude}" Focusable="False" FocusVisualStyle="{x:Null}"
                       VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
 
