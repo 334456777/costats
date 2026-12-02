@@ -39,16 +39,18 @@ public enum DetailTone
 /// <summary>Claude's overall state from status.claude.com (Statuspage indicator: none, minor, major, critical, maintenance).</summary>
 public sealed record ServiceHealth(string Indicator, DateTimeOffset CheckedAt)
 {
-    public bool IsDegraded => Indicator is not ("none" or "");
+    public bool IsHealthy => Indicator is "none";
 
     public bool IsCritical => Indicator is "major" or "critical";
 
     public string Label => Indicator switch
     {
+        "none" => "服务正常",
         "minor" => "部分服务降级",
         "major" => "部分服务中断",
         "critical" => "服务严重中断",
         "maintenance" => "正在维护",
+        "" => "状态未知",
         _ => "服务异常"
     };
 }

@@ -7,6 +7,9 @@ public sealed class ProviderPulseViewModel
 {
     public string StatusSummary { get; init; } = "暂无数据";
 
+    /// <summary>The account email, or the whole header line (a long error is cut off) when there is none.</summary>
+    public string StatusToolTip { get; init; } = string.Empty;
+
     public string PlanText { get; init; } = string.Empty;
 
     /// <summary>The 5-hour session and weekly meters, then model limits, Daily Routines and spend caps.</summary>
@@ -45,12 +48,14 @@ public sealed class ProviderPulseViewModel
 
     public bool HasError => ErrorText.Length > 0;
 
-    /// <summary>status.claude.com incident, shown in the last card while the service is degraded.</summary>
+    /// <summary>status.claude.com state, shown in the last card whenever the status check is on.</summary>
     public string ServiceStatusText { get; init; } = string.Empty;
 
-    public bool HasServiceIssue => ServiceStatusText.Length > 0;
+    public bool HasServiceStatus => ServiceStatusText.Length > 0;
 
-    /// <summary>Major and critical incidents are drawn in the critical color, others in the caution color.</summary>
+    /// <summary>Drawn in the success color; major and critical incidents in the critical color, others in the caution color.</summary>
+    public bool IsServiceHealthy { get; init; }
+
     public bool IsServiceCritical { get; init; }
 
     public static ProviderPulseViewModel FromReading(ProviderReading reading, DateTimeOffset? now = null)
@@ -65,6 +70,7 @@ public sealed class ProviderPulseViewModel
         return new ProviderPulseViewModel
         {
             StatusSummary = reading.StatusSummary,
+            StatusToolTip = reading.Account ?? reading.StatusSummary,
             PlanText = reading.Plan ?? string.Empty,
             Lanes = usage is null
                 ? []
@@ -80,7 +86,8 @@ public sealed class ProviderPulseViewModel
             Details = usage?.Details.Select(DetailRowViewModel.From).ToList() ?? [],
             // Without usage the header line already shows the error.
             ErrorText = usage is not null ? reading.Error ?? string.Empty : string.Empty,
-            ServiceStatusText = reading.Health is { IsDegraded: true } health ? health.Label : string.Empty,
+            ServiceStatusText = reading.Health?.Label ?? string.Empty,
+            IsServiceHealthy = reading.Health is { IsHealthy: true },
             IsServiceCritical = reading.Health is { IsCritical: true }
         };
     }

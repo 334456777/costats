@@ -154,7 +154,9 @@ public class ClaudeWebAdminBuilderTests
         Assert.Contains(fresh.Usage.Details!, d => d.Id == "claude-reset-credits" && d.Value == "可用 2 次");
         Assert.Contains(fresh.Usage.Details!, d => d.Id == "claude-cloud-credits" && d.Value == "剩余 $40.00 / $50.00");
         Assert.Equal("Max 5x", fresh.Plan);
-        Assert.Equal("40 分钟前更新 · 来自 Claude 命令行 · me@example.com", fresh.StatusSummary);
+        Assert.Equal("40 分钟前更新 · 来自 Claude 命令行", fresh.StatusSummary);
+        Assert.Equal("me@example.com", fresh.Account);
+        Assert.Equal("me@example.com", ProviderPulseViewModel.FromReading(fresh, Now).StatusToolTip);
 
         // Saved resets are live-only: stale data never shows them.
         var stale = Build(snapshot, stale: true, error: "Claude 命令行 45 秒内没有完成，已中止。");
@@ -182,7 +184,7 @@ public class ClaudeWebAdminBuilderTests
     }
 
     [Fact]
-    public void DegradedStatusGetsItsOwnCardNotADetailRow()
+    public void ServiceStatusGetsItsOwnCardNotADetailRow()
     {
         var health = new ServiceHealth("major", Now);
         var reading = Build(new ClaudeUsageSnapshot { Source = ClaudeDataSource.OAuth, FetchedAt = Now, Weekly = new ClaudeRateWindow(1, null) }, health: health);
@@ -190,7 +192,7 @@ public class ClaudeWebAdminBuilderTests
         Assert.Empty(reading.Usage!.Details);
 
         var vm = ProviderPulseViewModel.FromReading(reading, Now);
-        Assert.True(vm.HasServiceIssue);
+        Assert.True(vm.HasServiceStatus);
         Assert.Equal("部分服务中断", vm.ServiceStatusText);
         Assert.True(vm.IsServiceCritical);
 
@@ -199,7 +201,13 @@ public class ClaudeWebAdminBuilderTests
         Assert.False(minor.IsServiceCritical);
 
         var healthy = ProviderPulseViewModel.FromReading(reading with { Health = health with { Indicator = "none" } }, Now);
-        Assert.False(healthy.HasServiceIssue);
+        Assert.True(healthy.HasServiceStatus);
+        Assert.Equal("服务正常", healthy.ServiceStatusText);
+        Assert.True(healthy.IsServiceHealthy);
+        Assert.False(healthy.IsServiceCritical);
+
+        // Status check off (or never answered): no card.
+        Assert.False(ProviderPulseViewModel.FromReading(reading with { Health = null }, Now).HasServiceStatus);
 
         Assert.Equal("minor", ClaudeStatusPageClient.Parse("""{ "status": { "indicator": "minor", "description": "Minor Service Outage" } }""", Now)!.Indicator);
     }

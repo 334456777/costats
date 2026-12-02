@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Controls;
+using System.Windows.Interop;
 using H.NotifyIcon;
 using costats.App.ViewModels;
 using costats.Application.Pulse;
@@ -18,6 +18,7 @@ namespace costats.App.Services
         private readonly PulseOrchestrator _pulseOrchestrator;
         private readonly PulseViewModel _viewModel;
         private readonly TaskbarPositionService _taskbarPosition;
+        private HwndSource? _menuOwner;
 
         public TrayHost(
             PulseViewModel viewModel,
@@ -35,8 +36,8 @@ namespace costats.App.Services
             _taskbarIcon = new TaskbarIcon();
             _taskbarIcon.Icon = CreateIcon();
             _taskbarIcon.ToolTipText = "costats";
-            _taskbarIcon.ContextMenu = BuildContextMenu();
             _taskbarIcon.TrayLeftMouseUp += OnTrayLeftClick;
+            _taskbarIcon.TrayRightMouseUp += OnTrayRightClick;
             _taskbarIcon.ForceCreate(enablesEfficiencyMode: false);
 
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -63,30 +64,120 @@ namespace costats.App.Services
         [DllImport("user32.dll")]
         private static extern int GetSystemMetrics(int index);
 
-        private ContextMenu BuildContextMenu()
+        private enum MenuCommand
         {
-            var menu = new ContextMenu();
-
-            var showItem = new MenuItem { Header = "显示小组件", FontWeight = FontWeights.SemiBold };
-            showItem.Click += (_, _) => ShowWidget();
-
-            var refreshItem = new MenuItem { Header = "立即刷新" };
-            refreshItem.Click += async (_, _) => await _pulseOrchestrator.RefreshAsync(showProgress: true);
-
-            var settingsItem = new MenuItem { Header = "设置…" };
-            settingsItem.Click += (_, _) => ShowSettings();
-
-            var exitItem = new MenuItem { Header = "退出" };
-            exitItem.Click += (_, _) => System.Windows.Application.Current.Shutdown();
-
-            menu.Items.Add(showItem);
-            menu.Items.Add(refreshItem);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(settingsItem);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(exitItem);
-            return menu;
+            ShowWidget = 1,
+            Refresh,
+            Settings,
+            Exit
         }
+
+        private void OnTrayRightClick(object? sender, EventArgs e) => ShowTrayMenu();
+
+        /// <summary>
+        /// Shows the tray menu as a classic Win32 popup menu, like Explorer's own tray menus. It opens
+        /// with its bottom-left corner at the cursor; Windows flips it when that does not fit on screen.
+        /// </summary>
+        private void ShowTrayMenu()
+        {
+            var menu = CreatePopupMenu();
+            if (menu == IntPtr.Zero)
+            {
+                Log.Warning("Creating the tray menu failed (error {Error})", Marshal.GetLastWin32Error());
+                return;
+            }
+
+            try
+            {
+                AppendMenu(menu, MfString, (nuint)MenuCommand.ShowWidget, "显示小组件");
+                AppendMenu(menu, MfString, (nuint)MenuCommand.Refresh, "立即刷新");
+                AppendMenu(menu, MfSeparator, 0, null);
+                AppendMenu(menu, MfString, (nuint)MenuCommand.Settings, "设置…");
+                AppendMenu(menu, MfSeparator, 0, null);
+                AppendMenu(menu, MfString, (nuint)MenuCommand.Exit, "退出");
+                // The default item is drawn in bold, as the action a left click also takes.
+                SetMenuDefaultItem(menu, (uint)MenuCommand.ShowWidget, 0);
+
+                // The menu's owner must be in the foreground, or the menu stays open after a click elsewhere.
+                // H.NotifyIcon's window is message-only and cannot be; a menu it owns closes as soon as it opens.
+                _menuOwner ??= new HwndSource(new HwndSourceParameters("costats tray menu")
+                {
+                    Width = 0,
+                    Height = 0,
+                    WindowStyle = WsPopup
+                });
+                var owner = _menuOwner.Handle;
+                GetCursorPos(out var cursor);
+                SetForegroundWindow(owner);
+                var command = TrackPopupMenuEx(
+                    menu, TpmBottomAlign | TpmRightButton | TpmReturnCmd | TpmNoNotify, cursor.X, cursor.Y, owner, IntPtr.Zero);
+                // Lets the menu close properly the next time it is opened (see TrackPopupMenu's remarks).
+                PostMessage(owner, WmNull, IntPtr.Zero, IntPtr.Zero);
+                Run((MenuCommand)command);
+            }
+            finally
+            {
+                DestroyMenu(menu);
+            }
+        }
+
+        private void Run(MenuCommand command)
+        {
+            switch (command)
+            {
+                case MenuCommand.ShowWidget:
+                    ShowWidget();
+                    break;
+                case MenuCommand.Refresh:
+                    _ = _pulseOrchestrator.RefreshAsync(showProgress: true);
+                    break;
+                case MenuCommand.Settings:
+                    ShowSettings();
+                    break;
+                case MenuCommand.Exit:
+                    System.Windows.Application.Current.Shutdown();
+                    break;
+            }
+        }
+
+        private const uint MfString = 0x0000;
+        private const uint MfSeparator = 0x0800;
+        private const uint TpmRightButton = 0x0002;
+        private const uint TpmBottomAlign = 0x0020;
+        private const uint TpmNoNotify = 0x0080;
+        private const uint TpmReturnCmd = 0x0100;
+        private const uint WmNull = 0x0000;
+        private const int WsPopup = unchecked((int)0x80000000);
+
+        private struct NativePoint
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr CreatePopupMenu();
+
+        [DllImport("user32.dll", EntryPoint = "AppendMenuW", CharSet = CharSet.Unicode)]
+        private static extern bool AppendMenu(IntPtr menu, uint flags, nuint id, string? text);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetMenuDefaultItem(IntPtr menu, uint item, uint byPosition);
+
+        [DllImport("user32.dll")]
+        private static extern int TrackPopupMenuEx(IntPtr menu, uint flags, int x, int y, IntPtr owner, IntPtr parameters);
+
+        [DllImport("user32.dll")]
+        private static extern bool DestroyMenu(IntPtr menu);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out NativePoint point);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr window);
+
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 
         public void ShowSettings() => _settingsWindow.ShowCentered();
 
@@ -134,6 +225,7 @@ namespace costats.App.Services
             _widgetWindow.SizeChanged -= OnWidgetSizeChanged;
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             _taskbarIcon.Dispose();
+            _menuOwner?.Dispose();
             _widgetWindow.Close();
             _settingsWindow.Close();
         }
