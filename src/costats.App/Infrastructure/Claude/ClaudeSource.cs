@@ -19,6 +19,8 @@ public sealed class ClaudeSource
     // Part of the cost cache file name; unchanged so the existing cache keeps working.
     private const string CacheId = "claude";
 
+    private static readonly TimeSpan OAuthMinInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan OAuthRateLimitGrace = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan CliMinInterval = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan CliBackoffBase = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan CliBackoffCap = TimeSpan.FromHours(1);
@@ -42,6 +44,7 @@ public sealed class ClaudeSource
 
     private ClaudeUsageSnapshot? _last;
     private ClaudeReadingBuilder.Inputs? _lastInputs;
+    private (ClaudeUsageSnapshot Snapshot, DateTimeOffset At)? _oauthResult;
     private (ClaudeUsageSnapshot Snapshot, DateTimeOffset At)? _cliResult;
     private DateTimeOffset _cliBlockedUntil = DateTimeOffset.MinValue;
     private int _cliFailures;
@@ -150,6 +153,8 @@ public sealed class ClaudeSource
         }
         catch (ClaudeFetchException ex) when (ex.Kind != ClaudeFetchErrorKind.QuotaUnavailable)
         {
+            // The fallbacks report less (no reset credits or per-model limits from the CLI), so say why.
+            Logger.Information("Claude OAuth unavailable ({Kind}), trying the next source: {Message}", ex.Kind, ex.Message);
             failures.Add(ex);
         }
 
@@ -183,7 +188,38 @@ public sealed class ClaudeSource
             ?? new ClaudeFetchException(ClaudeFetchErrorKind.NotConfigured, "未找到 Claude 登录信息，请运行 claude 登录。");
     }
 
+    /// <summary>
+    /// OAuth usage, guarded against Anthropic's rate limit. Starting the app, opening the widget and changing a
+    /// setting all refresh, so a result younger than a minute is reused without a request. While the endpoint
+    /// is rate-limited, a result up to 30 minutes old is kept: the fallbacks report less (the CLI has no reset
+    /// credits or per-model limits), and the header still says how old the data is.
+    /// </summary>
     private async Task<ClaudeUsageSnapshot> FetchOAuthAsync(bool allowCliRefresh, CancellationToken cancellationToken)
+    {
+        if (_oauthResult is { } recent && DateTimeOffset.UtcNow - recent.At < OAuthMinInterval)
+        {
+            return recent.Snapshot;
+        }
+
+        try
+        {
+            var snapshot = await FetchOAuthUncachedAsync(allowCliRefresh, cancellationToken).ConfigureAwait(false);
+            if (snapshot.Source == ClaudeDataSource.OAuth)
+            {
+                _oauthResult = (snapshot, DateTimeOffset.UtcNow);
+            }
+
+            return snapshot;
+        }
+        catch (ClaudeFetchException ex) when (ex.Kind == ClaudeFetchErrorKind.RateLimited
+            && _oauthResult is { } last && DateTimeOffset.UtcNow - last.At < OAuthRateLimitGrace)
+        {
+            Logger.Information("Claude OAuth rate-limited; keeping the usage read at {At}", last.At);
+            return last.Snapshot;
+        }
+    }
+
+    private async Task<ClaudeUsageSnapshot> FetchOAuthUncachedAsync(bool allowCliRefresh, CancellationToken cancellationToken)
     {
         var configDir = ClaudeConfigPaths.ResolveConfigDir();
         var credentials = ClaudeConfigPaths.LoadCredentials(configDir)
@@ -204,6 +240,7 @@ public sealed class ClaudeSource
             var refreshed = ClaudeConfigPaths.LoadCredentials(configDir);
             if (refreshed is null || refreshed.IsExpired(DateTimeOffset.UtcNow))
             {
+                Logger.Information("Claude Code's OAuth token is still expired after running the CLI; using the CLI's usage");
                 return cliSnapshot;
             }
 
@@ -212,8 +249,9 @@ public sealed class ClaudeSource
                 credentials = refreshed;
                 return await FetchOAuthWithProfileAsync(credentials, cancellationToken).ConfigureAwait(false);
             }
-            catch (ClaudeFetchException)
+            catch (ClaudeFetchException ex)
             {
+                Logger.Information("Claude OAuth failed after the CLI refreshed the token ({Kind}); using the CLI's usage", ex.Kind);
                 return cliSnapshot;
             }
         }
@@ -280,7 +318,9 @@ public sealed class ClaudeSource
 
     private async Task<ClaudeUsageSnapshot> EnrichSubscriptionAsync(ClaudeUsageSnapshot snapshot, CancellationToken cancellationToken)
     {
-        if (!_settings.ClaudeShowSubscriptionDates || snapshot.Subscription is not null || snapshot.Email is not { Length: > 0 } email)
+        // Plan dates are shown only for a claude.ai quota (see ClaudeReadingBuilder), so other sources skip the lookup.
+        if (!_settings.ClaudeShowSubscriptionDates || snapshot.Source != ClaudeDataSource.Web
+            || snapshot.Subscription is not null || snapshot.Email is not { Length: > 0 } email)
         {
             return snapshot;
         }

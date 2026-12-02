@@ -118,7 +118,7 @@
                 <TextBlock Text="小组件显示内容" Style="{StaticResource SectionHeaderText}" />
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
-                        <CheckBox Content="模型额度和每日例程" IsChecked="{Binding ClaudeShowModelWindows}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="各别限额" IsChecked="{Binding ClaudeShowModelWindows}" Style="{StaticResource ToggleSwitch}" />
                         <Border Style="{StaticResource CardDivider}" />
                         <CheckBox Content="超额用量和余额" IsChecked="{Binding ClaudeShowCredits}" Style="{StaticResource ToggleSwitch}" />
                         <Border Style="{StaticResource CardDivider}" />
@@ -142,7 +142,7 @@
                         <TextBlock Text="{Binding ClaudeSessionKeyStatus}" Style="{StaticResource StatusText}"
                                    Visibility="{Binding ClaudeSessionKeyStatus, Converter={x:Static local:StringToVisibilityConverter.Instance}}" />
                         <Border Style="{StaticResource CardDivider}" />
-                        <CheckBox Content="套餐续订和到期时间" IsChecked="{Binding ClaudeShowSubscriptionDates}" Style="{StaticResource ToggleSwitch}" />
+                        <CheckBox Content="套餐续订和到期时间（仅 claude.ai 来源）" IsChecked="{Binding ClaudeShowSubscriptionDates}" Style="{StaticResource ToggleSwitch}" />
                     </StackPanel>
                 </Border>
 

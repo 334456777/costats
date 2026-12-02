@@ -8,7 +8,7 @@ A lightweight Windows tray app that shows live Claude Code usage quotas, token c
 
 ## What it shows
 - **Quotas:** 5-hour session and weekly windows, model-specific weekly limits (e.g. "仅 Sonnet", "仅 Fable"), and Daily Routines. Each shows its reset time and a pace tick where usage would be at an even rate.
-- **Billing:** Extra usage spend vs. monthly cap (rolls over at 00:00 UTC on the 1st), prepaid credits, cloud-session credits, Limit Reset Credits ("Reset for free"), and plan renewal/expiry.
+- **Billing:** Extra usage spend vs. monthly cap (rolls over at 00:00 UTC on the 1st), prepaid credits, cloud-session credits, Limit Reset Credits ("Reset for free"), and plan renewal/expiry (only while the quota comes from claude.ai).
 - **Identity:** account email and plan, including Max 5x / 20x and Team seat tiers.
 - **Local cost:** today and 30-day tokens and API-price cost from transcripts, with top projects. Each request is priced on its own (long-context tiers and 1-hour cache writes included).
 - **Organization spend:** today/7d/30d API spend from an optional Admin API key, with an optional per-workspace breakdown.

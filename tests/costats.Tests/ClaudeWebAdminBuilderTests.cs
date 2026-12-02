@@ -190,7 +190,7 @@ public class ClaudeWebAdminBuilderTests
 
         var on = Build(bare).Usage!.Details;
         Assert.Equal(
-            ["claude-model-windows", "claude-credits", "claude-subscription", "claude-reset-credits"],
+            ["claude-model-windows", "claude-credits", "claude-reset-credits"],
             on.Select(d => d.Id));
         Assert.All(on, d => Assert.Equal("暂无数据", d.Value));
         Assert.Equal("免费重置额度", on.Single(d => d.Id == "claude-reset-credits").Label);
@@ -203,6 +203,13 @@ public class ClaudeWebAdminBuilderTests
             ClaudeShowResetCredits = false
         }).Usage!.Details;
         Assert.Empty(off);
+
+        // Plan dates come from claude.ai: only a claude.ai quota shows their row.
+        Assert.Contains(Build(bare with { Source = ClaudeDataSource.Web }).Usage!.Details,
+            d => d.Id == "claude-subscription" && d.Value == "暂无数据");
+        var dated = bare with { Subscription = new ClaudeSubscriptionDates(new ClaudeBillingDate(Now.AddDays(10), true), null) };
+        Assert.DoesNotContain(Build(dated).Usage!.Details, d => d.Id == "claude-subscription");
+        Assert.Equal("套餐续订", Build(dated with { Source = ClaudeDataSource.Web }).Usage!.Details.Single(d => d.Id == "claude-subscription").Label);
 
         // A live inventory with every grant expired is a real zero, not missing data.
         var spent = Build(bare with { ResetCredits = new ClaudeResetCredits([Now.AddDays(-1)]) });

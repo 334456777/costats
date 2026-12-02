@@ -28,7 +28,7 @@ public sealed class AppSettings
     /// <summary>Show saved Limit Reset Credits ("Reset for free").</summary>
     public bool ClaudeShowResetCredits { get; set; } = true;
 
-    /// <summary>Show plan renewal / expiry dates (requires a claude.ai session cookie).</summary>
+    /// <summary>Show plan renewal / expiry dates, only while the quota comes from claude.ai (the Web source).</summary>
     public bool ClaudeShowSubscriptionDates { get; set; } = true;
 
     /// <summary>Show model-specific weekly windows (Sonnet/Opus/Fable only) and Daily Routines.</summary>

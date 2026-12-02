@@ -44,6 +44,8 @@ public static class ClaudeReadingBuilder
         var lanes = new List<QuotaLane>();
         var details = new List<DetailRow>();
         MonetaryBucket? bucket = null;
+        // Plan dates come from claude.ai, so they are shown only while the quota comes from claude.ai too.
+        var showPlanDates = settings.ClaudeShowSubscriptionDates && snapshot?.Source == ClaudeDataSource.Web;
 
         if (snapshot is not null)
         {
@@ -96,7 +98,7 @@ public static class ClaudeReadingBuilder
                 }
             }
 
-            if (settings.ClaudeShowSubscriptionDates && snapshot.Subscription is { } subscription)
+            if (showPlanDates && snapshot.Subscription is { } subscription)
             {
                 if (subscription.ExpiresAt is { } expires)
                 {
@@ -116,7 +118,7 @@ public static class ClaudeReadingBuilder
         // A display setting that is on always shows something: without data, its row says so.
         if (settings.ClaudeShowModelWindows && snapshot?.ModelWeekly is null && snapshot?.ExtraWindows is not { Count: > 0 })
         {
-            details.Insert(0, NoData("claude-model-windows", "模型额度和每日例程"));
+            details.Insert(0, NoData("claude-model-windows", "各别限额"));
         }
 
         if (settings.ClaudeShowCredits
@@ -125,7 +127,7 @@ public static class ClaudeReadingBuilder
             details.Add(NoData("claude-credits", "超额用量和余额"));
         }
 
-        if (settings.ClaudeShowSubscriptionDates && !details.Any(d => d.Id == "claude-subscription"))
+        if (showPlanDates && !details.Any(d => d.Id == "claude-subscription"))
         {
             details.Add(NoData("claude-subscription", "套餐续订和到期时间"));
         }
