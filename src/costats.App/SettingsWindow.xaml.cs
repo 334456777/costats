@@ -9,6 +9,8 @@ namespace costats.App;
 
 public partial class SettingsWindow : Window
 {
+    private const double WheelLinePixels = 16;
+
     private readonly SettingsViewModel _viewModel;
 
     public SettingsWindow(SettingsViewModel viewModel, ThemeService theme)
@@ -36,22 +38,25 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// A closed drop-down ignores the mouse wheel, so scrolling the page never changes a setting by
-    /// accident. The wheel is passed on to the parent, so the page scrolls as it would anywhere else.
+    /// The wheel always scrolls the page, wherever the pointer is. Without this, controls under the
+    /// pointer take the wheel first: a PasswordBox's inner ScrollViewer marks it handled even when it
+    /// has nothing to scroll, and a closed drop-down would change its setting. An open drop-down's list
+    /// lives in its own popup window and keeps the wheel for itself.
     /// </summary>
-    private void OnComboBoxPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    private void OnPagePreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (sender is not ComboBox { IsDropDownOpen: false } comboBox) return;
-
-        e.Handled = true;
-        if (VisualTreeHelper.GetParent(comboBox) is UIElement parent)
+        if (Mouse.Captured is ComboBox { IsDropDownOpen: true }
+            || (e.OriginalSource is Visual source
+                && PresentationSource.FromVisual(source) != PresentationSource.FromVisual(this)))
         {
-            parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
-            {
-                RoutedEvent = MouseWheelEvent,
-                Source = comboBox
-            });
+            return;
         }
+
+        // The same distance as WPF's own wheel scrolling: WheelScrollLines lines of 16px per notch.
+        var scrollViewer = (ScrollViewer)sender;
+        scrollViewer.ScrollToVerticalOffset(
+            scrollViewer.VerticalOffset - e.Delta / (double)Mouse.MouseWheelDeltaForOneLine * SystemParameters.WheelScrollLines * WheelLinePixels);
+        e.Handled = true;
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Hide();

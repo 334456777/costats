@@ -32,7 +32,6 @@
         <Style x:Key="RowComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
             <Setter Property="Width" Value="160" />
             <Setter Property="DockPanel.Dock" Value="Right" />
-            <EventSetter Event="PreviewMouseWheel" Handler="OnComboBoxPreviewMouseWheel" />
         </Style>
         <!-- Status line under a credential field (saved, cleared, invalid) -->
         <Style x:Key="StatusText" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
@@ -78,7 +77,8 @@
         </DockPanel>
 
         <!-- Content scrolls with the mouse wheel when taller than MaxHeight; the scrollbar stays hidden -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled"
+                      PreviewMouseWheel="OnPagePreviewMouseWheel">
             <StackPanel Margin="16,0,16,16">
 
                 <TextBlock Text="常规" Style="{StaticResource SectionHeaderText}" Margin="4,4,0,8" />
