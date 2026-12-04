@@ -29,7 +29,7 @@ public sealed record MoneyFormat(string Currency, ExchangeRate? Rate)
     public string? RateNote => Currency != "JPY"
         ? null
         : ShowsUsdAsYen
-            ? $"按欧洲央行参考汇率换算：1 美元 = {Rate!.UnitsPerUsd.ToString("0.##", CultureInfo.InvariantCulture)} 日元（{UsageFormatter.FormatDate(Rate.Date)}）"
+            ? $"ECB 1 美元 = {Rate!.UnitsPerUsd.ToString("0.##", CultureInfo.InvariantCulture)} 日元（{UsageFormatter.FormatDate(Rate.Date)}）"
             : "尚未取得汇率，金额暂以美元显示。";
 
     /// <summary>A US-dollar amount in the display currency: "$1,254.24", or "¥200,516" at the known rate.</summary>

@@ -40,7 +40,7 @@ public sealed class CurrencyDisplayTests : IDisposable
         Assert.Equal("¥19,263", InYen.FormatUsd(120.49m)); // 19,262.74
         Assert.Equal("¥6", InYen.FormatUsd(0.04m));       // 6.39
         Assert.Equal("¥0", InYen.FormatUsd(0m));
-        Assert.Equal("按欧洲央行参考汇率换算：1 美元 = 159.87 日元（2026年12月1日）", InYen.RateNote);
+        Assert.Equal("ECB 1 美元 = 159.87 日元（2026年12月1日）", InYen.RateNote);
     }
 
     [Fact]
