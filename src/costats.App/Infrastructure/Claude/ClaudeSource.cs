@@ -45,6 +45,7 @@ public sealed class ClaudeSource
     private readonly ClaudeCliRunner _cli = new();
     private readonly ClaudeAdminApiClient _admin = new();
     private readonly ClaudeCostScanner _scanner;
+    private readonly ClaudePriceListClient _prices = new();
     private readonly ExchangeRateClient _yenRate = new("JPY");
 
     private ClaudeUsageSnapshot? _last;
@@ -113,7 +114,8 @@ public sealed class ClaudeSource
             healthTask.Result,
             _settings,
             now,
-            rateTask.Result);
+            rateTask.Result,
+            _prices.UpdatedAt);
         _lastInputs = inputs;
         return ClaudeReadingBuilder.Build(inputs);
     }
@@ -381,7 +383,22 @@ public sealed class ClaudeSource
     {
         try
         {
-            return await _scanner.ScanAsync(now, cancellationToken).ConfigureAwait(false);
+            var prices = await _prices.GetAsync([], cancellationToken).ConfigureAwait(false);
+            var report = await _scanner.ScanAsync(now, cancellationToken, prices).ConfigureAwait(false);
+
+            // A model without a price is probably new: look for a newer list now and price it in this same refresh.
+            // The second scan only recomputes the report, as the transcripts were just read.
+            var missing = report.UnpricedModels.Where(m => m.StartsWith("claude-", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (missing.Count > 0)
+            {
+                var newer = await _prices.GetAsync(missing, cancellationToken).ConfigureAwait(false);
+                if (!ReferenceEquals(newer, prices))
+                {
+                    report = await _scanner.ScanAsync(now, cancellationToken, newer).ConfigureAwait(false);
+                }
+            }
+
+            return report;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
