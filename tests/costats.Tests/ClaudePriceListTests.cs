@@ -106,29 +106,58 @@ public sealed class ClaudePriceListTests : IDisposable
         var handler = new StubHandler { Body = Page };
         var client = new ClaudePriceListClient(new HttpClient(handler), _root, () => clock);
 
-        Assert.True((await client.GetAsync(false, CancellationToken.None))!.ContainsKey("claude-opus-9-1"));
+        Assert.True((await client.GetAsync([], CancellationToken.None))!.ContainsKey("claude-opus-9-1"));
         clock = Now.AddHours(2);
-        await client.GetAsync(false, CancellationToken.None);
+        await client.GetAsync([], CancellationToken.None);
         Assert.Equal(1, handler.Calls);
 
-        // A model without a price asks again after an hour; models gone from the page keep their price.
+        // A model without a price asks again; models gone from the page keep their price.
         handler.Body = Header + "| Claude Opus 9.2 | $5 / MTok | $6.25 / MTok | $10 / MTok | $0.50 / MTok | $25 / MTok |";
-        var merged = (await client.GetAsync(true, CancellationToken.None))!;
+        var merged = (await client.GetAsync(["claude-opus-9-2"], CancellationToken.None))!;
         Assert.Equal(2, handler.Calls);
         Assert.True(merged.ContainsKey("claude-opus-9-2") && merged.ContainsKey("claude-opus-9-1"));
 
         // A page that is not understood keeps the list and waits before asking again.
         clock = Now.AddHours(20);
         handler.Body = "moved";
-        Assert.Equal(merged, await client.GetAsync(false, CancellationToken.None));
+        Assert.Equal(merged, await client.GetAsync([], CancellationToken.None));
         clock = clock.AddMinutes(1);
-        await client.GetAsync(true, CancellationToken.None);
+        await client.GetAsync(["claude-opus-9-2"], CancellationToken.None);
         Assert.Equal(3, handler.Calls);
 
         // A restart while offline reads the saved list.
         var restarted = new ClaudePriceListClient(
             new HttpClient(new StubHandler { Status = HttpStatusCode.ServiceUnavailable }), _root, () => clock);
-        Assert.Equal(merged, await restarted.GetAsync(false, CancellationToken.None));
+        Assert.Equal(merged, await restarted.GetAsync([], CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ANewMissingModelAsksAtOnceThenHourly()
+    {
+        var clock = Now;
+        var handler = new StubHandler { Body = Page };
+        var client = new ClaudePriceListClient(new HttpClient(handler), _root, () => clock);
+        async Task<int> CallsAfter(TimeSpan wait, params string[] missing)
+        {
+            clock += wait;
+            await client.GetAsync(missing, CancellationToken.None);
+            return handler.Calls;
+        }
+
+        Assert.Equal(1, await CallsAfter(TimeSpan.Zero));
+        Assert.Equal(1, await CallsAfter(TimeSpan.Zero, "claude-a-1")); // the list was read a moment ago
+        Assert.Equal(2, await CallsAfter(TimeSpan.FromMinutes(5), "claude-a-1", "claude-b-1"));
+        Assert.Equal(2, await CallsAfter(TimeSpan.FromMinutes(5), "claude-a-1", "claude-b-1"));
+        Assert.Equal(3, await CallsAfter(TimeSpan.FromMinutes(56), "claude-a-1", "claude-b-1"));
+
+        // When that request fails, it is repeated after the retry delay, not after an hour.
+        handler.Status = HttpStatusCode.ServiceUnavailable;
+        Assert.Equal(4, await CallsAfter(TimeSpan.FromMinutes(5), "claude-c-1"));
+        Assert.Equal(4, await CallsAfter(TimeSpan.FromMinutes(5), "claude-c-1"));
+        Assert.Equal(5, await CallsAfter(TimeSpan.FromMinutes(5), "claude-c-1", "claude-d-1"));
+        handler.Status = HttpStatusCode.OK;
+        Assert.Equal(6, await CallsAfter(TimeSpan.FromMinutes(11), "claude-c-1"));
+        Assert.Equal(6, await CallsAfter(TimeSpan.FromMinutes(5), "claude-c-1"));
     }
 
     private sealed class StubHandler : HttpMessageHandler

@@ -19,6 +19,7 @@ public sealed partial class ClaudePriceListClient
 
     private static readonly TimeSpan Ttl = TimeSpan.FromHours(12);
     private static readonly TimeSpan MissingModelTtl = TimeSpan.FromHours(1);
+    private static readonly TimeSpan JustAsked = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(8);
 
@@ -37,7 +38,10 @@ public sealed partial class ClaudePriceListClient
     private readonly Func<DateTimeOffset> _now;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private CachedPrices? _cached;
+    private readonly HashSet<string> _seenMissing = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset _lastAttempt = DateTimeOffset.MinValue;
     private DateTimeOffset _retryAfter = DateTimeOffset.MinValue;
+    private bool _newModelPending;
     private bool _restored;
 
     /// <param name="cacheDirectory">Where the last list is kept; defaults to <c>%LOCALAPPDATA%\costats\cache</c>.</param>
@@ -51,25 +55,38 @@ public sealed partial class ClaudePriceListClient
     }
 
     /// <summary>The published prices by model id, or null when none were ever read.</summary>
-    /// <param name="modelMissing">A model in use has no price: a list older than an hour is then asked for again.</param>
-    public async Task<IReadOnlyDictionary<string, ClaudePricing.Rates>?> GetAsync(bool modelMissing, CancellationToken cancellationToken)
+    /// <param name="missingModels">
+    /// Models in use that have no price. One seen for the first time asks for the list at once, even during the
+    /// delay after a failed request (unless it was asked for within the last minute); after that, a list older
+    /// than an hour is asked for again.
+    /// </param>
+    public async Task<IReadOnlyDictionary<string, ClaudePricing.Rates>?> GetAsync(
+        IReadOnlyCollection<string> missingModels,
+        CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             Restore();
             var now = _now();
-            if ((_cached is { } cached && now - cached.FetchedAt < (modelMissing ? MissingModelTtl : Ttl)) || now < _retryAfter)
+            var firstSeen = missingModels.Count(_seenMissing.Add) > 0 && now - _lastAttempt >= JustAsked;
+            _newModelPending |= firstSeen;
+            var ttl = missingModels.Count > 0 ? MissingModelTtl : Ttl;
+            var fresh = !_newModelPending && _cached is { } cached && now - cached.FetchedAt < ttl;
+            if (fresh || (now < _retryAfter && !firstSeen))
             {
                 return _cached?.Prices;
             }
 
+            _lastAttempt = now;
             var fetched = await FetchAsync(cancellationToken).ConfigureAwait(false);
             if (fetched is null)
             {
                 _retryAfter = now + RetryDelay;
                 return _cached?.Prices;
             }
+
+            _newModelPending = false;
 
             // Models the page no longer lists keep their last price: transcripts may still use them.
             var merged = new Dictionary<string, ClaudePricing.Rates>(StringComparer.OrdinalIgnoreCase);
