@@ -119,7 +119,7 @@
                 </Border>
 
                 <!-- Cost from local Claude Code transcripts -->
-                <Border Style="{StaticResource Card}">
+                <Border Style="{StaticResource Card}" ToolTip="{Binding CostToolTip}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

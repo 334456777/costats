@@ -1,4 +1,7 @@
 using System.Net;
+using costats.App.ViewModels;
+using costats.Application.Settings;
+using costats.Core.Pulse;
 using costats.Infrastructure.Claude;
 
 namespace costats.Tests;
@@ -58,7 +61,40 @@ public sealed class ClaudePriceListTests : IDisposable
     [InlineData("| Claude Opus 9 (small prompts) | $6 / MTok | $7.50 / MTok | $12 / MTok | $0.60 / MTok | $30 / MTok |")]
     [InlineData("| Claude Opus 9 (until May) | $6 / MTok | $7.50 / MTok | $12 / MTok | $0.60 / MTok | $30 / MTok |\n| Claude Opus 9 (from May) | $7 / MTok | $8.75 / MTok | $14 / MTok | $0.70 / MTok | $35 / MTok |")]
     public void LeavesOutRowsItCannotReadForSure(string row)
-        => Assert.Null(ClaudePriceListClient.Parse(Header + row));
+    {
+        var skipped = new List<string>();
+
+        Assert.Null(ClaudePriceListClient.Parse(Header + row, skipped));
+        Assert.Equal(["claude-opus-9"], skipped);
+    }
+
+    [Fact]
+    public void ReportsOnlyTheSkippedRows()
+    {
+        var skipped = new List<string>();
+
+        Assert.NotNull(ClaudePriceListClient.Parse(Page, skipped));
+        Assert.Empty(skipped);
+
+        ClaudePriceListClient.Parse(Page.Replace("| Claude Mythos 5.2 (", "| Claude Mythos Preview ("), skipped);
+        Assert.Equal(["Claude Mythos Preview (limited availability)"], skipped);
+    }
+
+    [Fact]
+    public void PriceDateIsATooltipAndARowOnlyWhenOutdated()
+    {
+        ProviderReading Read(DateTimeOffset? pricesAt) => ClaudeReadingBuilder.Build(new ClaudeReadingBuilder.Inputs(
+            null, false, null, new ClaudeCostReport(ConsumptionDigest.None, [], 0, []), null, null, null, new AppSettings(), Now,
+            PricesUpdatedAt: pricesAt));
+        DetailRow? Row(DateTimeOffset? pricesAt) => Read(pricesAt).Usage!.Details.SingleOrDefault(d => d.Id == "claude-prices-outdated");
+
+        Assert.Null(Row(null));
+        Assert.Null(Row(Now.AddDays(-2)));
+        Assert.Equal("5 天未更新", Row(Now.AddDays(-5).AddHours(-1))!.Value);
+
+        Assert.StartsWith("模型价格更新于 2026年12月", ProviderPulseViewModel.FromReading(Read(Now.AddDays(-2)), Now).CostToolTip);
+        Assert.Equal("使用内置的模型价格", ProviderPulseViewModel.FromReading(Read(null), Now).CostToolTip);
+    }
 
     [Theory]
     [InlineData("")]

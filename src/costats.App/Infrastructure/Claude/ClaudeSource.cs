@@ -114,7 +114,8 @@ public sealed class ClaudeSource
             healthTask.Result,
             _settings,
             now,
-            rateTask.Result);
+            rateTask.Result,
+            _prices.UpdatedAt);
         _lastInputs = inputs;
         return ClaudeReadingBuilder.Build(inputs);
     }

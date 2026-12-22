@@ -12,6 +12,9 @@ public static class ClaudeReadingBuilder
     public static readonly TimeSpan SessionDuration = TimeSpan.FromHours(5);
     public static readonly TimeSpan WeekDuration = TimeSpan.FromDays(7);
 
+    /// <summary>The price list is read twice a day, so several days without success mean its page changed or is unreachable.</summary>
+    private static readonly TimeSpan PricesOutdatedAfter = TimeSpan.FromDays(3);
+
     public sealed record Inputs(
         ClaudeUsageSnapshot? Snapshot,
         bool SnapshotIsStale,
@@ -22,7 +25,8 @@ public static class ClaudeReadingBuilder
         ServiceHealth? Health,
         AppSettings Settings,
         DateTimeOffset Now,
-        ExchangeRate? Rate = null);
+        ExchangeRate? Rate = null,
+        DateTimeOffset? PricesUpdatedAt = null);
 
     public static ProviderReading Build(Inputs input)
     {
@@ -191,6 +195,16 @@ public static class ClaudeReadingBuilder
                     $"{UsageFormatter.FormatTokenCount(cost.UnpricedTokens)} token 未计入费用",
                     Tone: DetailTone.Muted));
             }
+
+            if (input.PricesUpdatedAt is { } pricesAt && now - pricesAt > PricesOutdatedAfter)
+            {
+                details.Add(new DetailRow(
+                    "claude-prices-outdated",
+                    "模型价格",
+                    $"{(int)(now - pricesAt).TotalDays} 天未更新",
+                    "费用按上次获取的价格计算",
+                    Tone: DetailTone.Muted));
+            }
         }
 
         var usage = new UsagePulse(
@@ -210,7 +224,8 @@ public static class ClaudeReadingBuilder
             ShowsServiceStatus = settings.ClaudeStatusPageEnabled,
             Error = input.Error,
             Account = snapshot?.Email is { Length: > 0 } email ? email : null,
-            Money = money
+            Money = money,
+            PricesUpdatedAt = input.PricesUpdatedAt
         };
     }
 

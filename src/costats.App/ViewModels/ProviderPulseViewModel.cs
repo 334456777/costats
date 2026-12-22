@@ -40,6 +40,9 @@ public sealed class ProviderPulseViewModel
 
     public string MonthTokensText { get; init; } = NoValue;
 
+    /// <summary>Date of the model prices, shown only when the pointer rests on the cost card.</summary>
+    public string? CostToolTip { get; init; }
+
     /// <summary>Credits, renewal, Admin API spend, top projects.</summary>
     public IReadOnlyList<DetailRowViewModel> Details { get; init; } = [];
 
@@ -91,6 +94,9 @@ public sealed class ProviderPulseViewModel
             TodayTokensText = cost is null ? NoValue : UsageFormatter.FormatTokenCount(cost.TodayTokens.TotalConsumed),
             MonthCostText = cost is null ? NoValue : money.FormatUsd(cost.RollingWindowCostUsd),
             MonthTokensText = cost is null ? NoValue : UsageFormatter.FormatTokenCount(cost.RollingWindowTokens.TotalConsumed),
+            CostToolTip = reading.PricesUpdatedAt is { } pricesAt
+                ? $"模型价格更新于 {UsageFormatter.FormatDate(pricesAt.ToLocalTime(), withTime: false)}"
+                : "使用内置的模型价格",
             Details = usage?.Details.Select(DetailRowViewModel.From).ToList() ?? [],
             // Without usage the header line already shows the error.
             ErrorText = usage is not null ? reading.Error ?? string.Empty : string.Empty,

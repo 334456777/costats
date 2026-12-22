@@ -84,7 +84,8 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
    - Cost is computed per request at report time by `ClaudePricing`, so price changes apply without rescanning.
    - `ClaudePriceListClient` downloads Anthropic's pricing page as Markdown (`platform.claude.com/docs/en/about-claude/pricing.md`) and parses its model table, so new models are priced without an app update.
      - It asks every 12 hours. A `claude-*` model without a price that is seen for the first time makes it ask at once, and the costs are recomputed in the same refresh; while it stays unpriced, it asks hourly. The list is saved to `%LOCALAPPDATA%\costats\cache\claude-prices.json` and has no expiry; models the page drops keep their last price.
-     - Published prices win over the bundled table. Rows it does not fully understand are skipped, never guessed.
+     - Published prices win over the bundled table. Rows it does not fully understand are skipped, never guessed, and logged.
+     - The price date shows only as the cost card's tooltip. A row in the widget appears only when the list has not been read for more than 3 days.
      - Prices are passed as an argument to `ScanAsync` and `ClaudePricing`; there is no global mutable table.
 3. **Admin API.** `ClaudeAdminApiClient` reads organization spend. It runs only when a key is saved or `ANTHROPIC_ADMIN_KEY` is set.
 4. **Status page.** `ClaudeStatusPageClient` polls status.claude.com, with a 5-minute cache.

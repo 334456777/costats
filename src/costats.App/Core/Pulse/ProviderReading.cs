@@ -17,6 +17,9 @@ public sealed record ProviderReading(UsagePulse? Usage, string? Plan, string Sta
     /// <summary>The signed-in account's email, shown when the pointer rests on the header line.</summary>
     public string? Account { get; init; }
 
+    /// <summary>When model prices were last read from Anthropic's pricing page; null while the bundled ones are used.</summary>
+    public DateTimeOffset? PricesUpdatedAt { get; init; }
+
     /// <summary>How the widget shows this reading's money (the display currency and its exchange rate).</summary>
     public MoneyFormat Money { get; init; } = MoneyFormat.Usd;
 }

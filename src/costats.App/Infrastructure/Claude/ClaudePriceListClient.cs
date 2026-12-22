@@ -54,6 +54,9 @@ public sealed partial class ClaudePriceListClient
         _cachePath = Path.Combine(directory, "claude-prices.json");
     }
 
+    /// <summary>When the page was last read successfully; null when it never was.</summary>
+    public DateTimeOffset? UpdatedAt => _cached?.FetchedAt;
+
     /// <summary>The published prices by model id, or null when none were ever read.</summary>
     /// <param name="missingModels">
     /// Models in use that have no price. One seen for the first time asks for the list at once, even during the
@@ -111,7 +114,8 @@ public sealed partial class ClaudePriceListClient
     /// A model with an unreadable, implausible or ambiguous row is left out rather than guessed.
     /// Null when no model could be read.
     /// </summary>
-    public static Dictionary<string, ClaudePricing.Rates>? Parse(string markdown)
+    /// <param name="skipped">Receives the names or ids of the rows that were left out.</param>
+    public static Dictionary<string, ClaudePricing.Rates>? Parse(string markdown, ICollection<string>? skipped = null)
     {
         var rows = new List<Row>();
         var unreadable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -133,7 +137,12 @@ public sealed partial class ClaudePriceListClient
                 continue;
             }
 
-            if (ModelName().Match(cells[0]) is not { Success: true } name) continue;
+            if (ModelName().Match(cells[0]) is not { Success: true } name)
+            {
+                if (cells[0].Trim(':', '-', ' ').Length > 0) skipped?.Add(cells[0]);
+                continue;
+            }
+
             var id = $"claude-{name.Groups["family"].Value}-{name.Groups["version"].Value.Replace('.', '-')}".ToLowerInvariant();
             if (columns.Read(id, name.Groups["note"].Value, cells) is { } row)
             {
@@ -148,8 +157,17 @@ public sealed partial class ClaudePriceListClient
         var prices = new Dictionary<string, ClaudePricing.Rates>(StringComparer.OrdinalIgnoreCase);
         foreach (var model in rows.GroupBy(r => r.Model).Where(g => !unreadable.Contains(g.Key)))
         {
-            if (Combine([.. model]) is { } rates) prices[model.Key] = rates;
+            if (Combine([.. model]) is { } rates)
+            {
+                prices[model.Key] = rates;
+            }
+            else
+            {
+                unreadable.Add(model.Key);
+            }
         }
+
+        foreach (var id in unreadable) skipped?.Add(id);
 
         return prices.Count > 0 ? prices : null;
     }
@@ -201,10 +219,16 @@ public sealed partial class ClaudePriceListClient
                 return null;
             }
 
-            var prices = Parse(await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
+            var skipped = new List<string>();
+            var prices = Parse(await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false), skipped);
             if (prices is null)
             {
                 Logger.Warning("Claude price list was not understood; keeping the last one");
+            }
+
+            if (skipped.Count > 0)
+            {
+                Logger.Warning("Claude price list rows not understood and skipped: {Rows}", skipped);
             }
 
             return prices;
