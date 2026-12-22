@@ -64,11 +64,11 @@ Settings are stored at `%LOCALAPPDATA%\costats\settings.json`:
 - **CLI:** runs `claude /usage` non-interactively in `%LOCALAPPDATA%\costats\costats-claude-probe` (hooks and MCP servers disabled) and deletes the transcript Claude Code writes for that folder. Set `CLAUDE_CLI_PATH` to override binary discovery.
 - **Web:** paste your claude.ai `sessionKey` cookie in Settings. It is stored in Windows Credential Manager, and rotated keys are saved automatically. Browser cookies are not imported automatically, because Chromium's app-bound encryption blocks other apps from reading them.
 - **Admin API:** paste an `sk-ant-admin…` key in Settings, or set `ANTHROPIC_ADMIN_KEY`.
-- **Local cost:** JSONL transcripts from `~/.claude/projects` (plus `CLAUDE_CONFIG_DIR`, `~/.config/claude/projects`, Claude Desktop Code/Cowork sessions and claude-swap profiles). Scans are incremental and cached in `%LOCALAPPDATA%\costats\cache`.
+- **Local cost:** JSONL transcripts from `~/.claude/projects` (plus `CLAUDE_CONFIG_DIR`, `~/.config/claude/projects`, Claude Desktop Code/Cowork sessions and claude-swap profiles). Scans are incremental and cached in `%LOCALAPPDATA%\costats\cache`. Model prices are updated automatically from [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing), so new models need no app update.
 
 ## Security & privacy
 - Reads local auth and transcript files on your machine.
-- Sends requests only to Anthropic (api.anthropic.com, claude.ai) and status.claude.com; no third-party telemetry.
+- Sends requests only to Anthropic (api.anthropic.com, claude.ai, platform.claude.com for the public price list) and status.claude.com, plus api.frankfurter.dev for the exchange rate while yen is the display currency; no telemetry.
 
 ## Performance
 - Background polling at a fixed interval (default 5 minutes).

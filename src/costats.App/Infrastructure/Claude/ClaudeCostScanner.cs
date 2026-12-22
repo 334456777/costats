@@ -56,12 +56,15 @@ public sealed class ClaudeCostScanner
             "costats", "cache", $"claude-cost-{safe}-v{CacheVersion}.json");
     }
 
-    public async Task<ClaudeCostReport> ScanAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<ClaudeCostReport> ScanAsync(
+        DateTimeOffset now,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, ClaudePricing.Rates>? publishedPrices = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await Task.Run(() => ScanCore(now, cancellationToken), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => ScanCore(now, publishedPrices, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -69,7 +72,10 @@ public sealed class ClaudeCostScanner
         }
     }
 
-    private ClaudeCostReport ScanCore(DateTimeOffset now, CancellationToken cancellationToken)
+    private ClaudeCostReport ScanCore(
+        DateTimeOffset now,
+        IReadOnlyDictionary<string, ClaudePricing.Rates>? publishedPrices,
+        CancellationToken cancellationToken)
     {
         var localToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, _zone).DateTime);
         var windowStartLocal = localToday.AddDays(-(WindowDays - 1)).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
@@ -120,7 +126,7 @@ public sealed class ClaudeCostScanner
             SaveCache();
         }
 
-        return BuildReport(_files, localToday, windowStartMs, now, _zone);
+        return BuildReport(_files, localToday, windowStartMs, now, _zone, publishedPrices);
     }
 
     /// <summary>Brings one file's cached rows up to date. Returns true when the cache changed.</summary>
@@ -377,7 +383,8 @@ public sealed class ClaudeCostScanner
         DateOnly localToday,
         long windowStartMs,
         DateTimeOffset now,
-        TimeZoneInfo zone)
+        TimeZoneInfo zone,
+        IReadOnlyDictionary<string, ClaudePricing.Rates>? publishedPrices)
     {
         // Cross-file dedupe: copies of one response (resumed sessions, sidechains) count once.
         var chosen = new Dictionary<string, UsageRow>(StringComparer.Ordinal);
@@ -410,8 +417,8 @@ public sealed class ClaudeCostScanner
             var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime);
             if (day > localToday) day = localToday;
 
-            var model = ClaudePricing.Normalize(row.Model);
-            var cost = ClaudePricing.Cost(row.Model, row.Input, row.CacheRead, row.CacheWrite, row.CacheWrite1h, row.Output, instant);
+            var model = ClaudePricing.Normalize(row.Model, publishedPrices);
+            var cost = ClaudePricing.Cost(row.Model, row.Input, row.CacheRead, row.CacheWrite, row.CacheWrite1h, row.Output, instant, publishedPrices);
             var tokens = SaturatingMath.Add(row.Input, row.CacheRead, row.CacheWrite, row.Output);
             if (cost is null)
             {

@@ -45,6 +45,7 @@ public sealed class ClaudeSource
     private readonly ClaudeCliRunner _cli = new();
     private readonly ClaudeAdminApiClient _admin = new();
     private readonly ClaudeCostScanner _scanner;
+    private readonly ClaudePriceListClient _prices = new();
     private readonly ExchangeRateClient _yenRate = new("JPY");
 
     private ClaudeUsageSnapshot? _last;
@@ -55,6 +56,7 @@ public sealed class ClaudeSource
     private int _cliFailures;
     private (ClaudeAdminApiClient.AdminSnapshot Snapshot, string KeyHash)? _adminResult;
     private (ClaudeSubscriptionDates? Dates, string Email, DateTimeOffset At)? _subscription;
+    private bool _sawUnpricedModel;
     private bool _restored;
 
     public ClaudeSource(
@@ -381,7 +383,11 @@ public sealed class ClaudeSource
     {
         try
         {
-            return await _scanner.ScanAsync(now, cancellationToken).ConfigureAwait(false);
+            // A model without a price is probably new, so the price list is then asked for more often.
+            var prices = await _prices.GetAsync(_sawUnpricedModel, cancellationToken).ConfigureAwait(false);
+            var report = await _scanner.ScanAsync(now, cancellationToken, prices).ConfigureAwait(false);
+            _sawUnpricedModel = report.UnpricedModels.Any(m => m.StartsWith("claude-", StringComparison.OrdinalIgnoreCase));
+            return report;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

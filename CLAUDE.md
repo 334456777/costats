@@ -82,6 +82,10 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
    - Per-file byte offsets are cached in `%LOCALAPPDATA%\costats\cache\claude-cost-*.json`.
    - Rows are deduplicated by `message.id + requestId`: within a file the final streaming chunk wins, and across files the non-sidechain copy is preferred.
    - Cost is computed per request at report time by `ClaudePricing`, so price changes apply without rescanning.
+   - `ClaudePriceListClient` downloads Anthropic's pricing page as Markdown (`platform.claude.com/docs/en/about-claude/pricing.md`) and parses its model table, so new models are priced without an app update.
+     - It asks every 12 hours, or hourly while a `claude-*` model has no price. The list is saved to `%LOCALAPPDATA%\costats\cache\claude-prices.json` and has no expiry; models the page drops keep their last price.
+     - Published prices win over the bundled table. Rows it does not fully understand are skipped, never guessed.
+     - Prices are passed as an argument to `ScanAsync` and `ClaudePricing`; there is no global mutable table.
 3. **Admin API.** `ClaudeAdminApiClient` reads organization spend. It runs only when a key is saved or `ANTHROPIC_ADMIN_KEY` is set.
 4. **Status page.** `ClaudeStatusPageClient` polls status.claude.com, with a 5-minute cache.
 5. **Exchange rate.** Only while yen is the display currency, `Infrastructure/Currency/ExchangeRateClient` reads the ECB's USD→JPY reference rate from the Frankfurter API (`api.frankfurter.dev`, no key). A rate is reused for 12 hours, saved to `%LOCALAPPDATA%\costats\cache\exchange-rate-usd-jpy.json`, and used for up to 14 days when requests fail. The settings window shows the rate and its date.
@@ -89,7 +93,7 @@ One WPF project, `src/costats.App`, composed by hand in `App.xaml.cs` (no generi
 Conventions to keep when changing this provider:
 - **Never invent values.** Missing fields stay null. Unknown plans have no label; there is no default "Max". Unknown models stay unpriced and are reported as such.
 - **Units.** Monetary values in `extra_usage` and `prepaid` are cents and are divided by 100 (`ExtraUsageRaw.ToExtraUsage` does it for extra usage). `iguana_necktie` (cloud credits) values are already dollars.
-- **Prices.** Bundled prices in `ClaudePricing` must come from https://platform.claude.com/docs/en/about-claude/pricing.
+- **Prices.** Bundled prices in `ClaudePricing` are the offline fallback; adding new models there is optional. They must come from https://platform.claude.com/docs/en/about-claude/pricing.
   - Cache-read multipliers are not always 0.1×; they differ per model.
   - Long-context tiers apply per request, and are triggered when the prompt (input + cache reads + cache writes) exceeds the threshold.
 
